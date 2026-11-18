@@ -1,12 +1,20 @@
-import { Link, createFileRoute, useNavigate } from '@tanstack/react-router'
+import {
+  Link,
+  Outlet,
+  createFileRoute,
+  useChildMatches,
+} from '@tanstack/react-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useMemo, useState } from 'react'
 import {
   CalendarDays,
   CalendarPlus,
+  ChevronDown,
+  ChevronRight,
   FileText,
   Inbox,
   Pencil,
+  SlidersHorizontal,
   Trash2,
 } from 'lucide-react'
 import { EmptyState } from '#/components/empty-state'
@@ -22,6 +30,7 @@ import {
 } from '#/components/time-off-calendar'
 import type {
   CalendarHoliday,
+  CalendarLeave,
   LeaveCategory,
 } from '#/components/time-off-calendar'
 import { Avatar, AvatarFallback, AvatarImage } from '#/components/ui/avatar'
@@ -45,7 +54,17 @@ import {
   DialogPopup,
   DialogTitle,
 } from '#/components/ui/dialog'
-import { Group } from '#/components/ui/group'
+import {
+  Collapsible,
+  CollapsiblePanel,
+  CollapsibleTrigger,
+} from '#/components/ui/collapsible'
+import {
+  Popover,
+  PopoverPopup,
+  PopoverTitle,
+  PopoverTrigger,
+} from '#/components/ui/popover'
 import { Input } from '#/components/ui/input'
 import { NativeSelect, NativeSelectOption } from '#/components/ui/native-select'
 import {
@@ -56,7 +75,7 @@ import {
   TableHeader,
   TableRow,
 } from '#/components/ui/table'
-import { Tabs, TabsList, TabsTab } from '#/components/ui/tabs'
+import { Tabs, TabsList, TabsPanel, TabsTab } from '#/components/ui/tabs'
 import { ToggleGroup, ToggleGroupItem } from '#/components/ui/toggle-group'
 import { cn } from '#/lib/utils'
 import { appToast } from '#/lib/toast'
@@ -136,20 +155,27 @@ export const Route = createFileRoute('/dashboard/time-off')({
 
 type DialogState =
   | { type: 'leave'; mode: 'request' | 'recorded' }
+  | { type: 'details'; leave: CalendarLeave }
   | { type: 'holiday'; holiday?: CalendarHoliday }
   | { type: 'policy'; policy?: Policy }
   | null
 
 function CalendarPage() {
-  return <TimeOffPage mode="calendar" />
+  const childMatches = useChildMatches()
+  return childMatches.length ? <Outlet /> : <TimeOffPage mode="calendar" />
 }
+
+export type LeaveView = 'upcoming' | 'past' | 'pending' | 'all'
 
 export function TimeOffPage({
   mode = 'calendar',
+  leaveView = 'upcoming',
+  onLeaveViewChange,
 }: {
   mode?: 'calendar' | 'leaves'
+  leaveView?: LeaveView
+  onLeaveViewChange?: (view: LeaveView) => void
 }) {
-  const navigate = useNavigate()
   const query = useQuery(timeOffQueryOptions)
   const workspace = useWorkspace(true)
   const canWrite = workspace.data?.permissions.calendar.write ?? false
@@ -159,186 +185,348 @@ export function TimeOffPage({
     'all',
   )
   const data = query.data
-  const filteredRequests = data?.requests.filter(
-    (leave) =>
-      (!personFilter || leave.employment_id === personFilter) &&
-      (categoryFilter === 'all' ||
-        categoryOf(leave.policy_category) === categoryFilter),
+  const isCalendar = mode === 'calendar'
+  const title = isCalendar ? 'Time off' : 'Leave requests'
+  const closeDialog = () => setDialog(null)
+  const activeFilters =
+    Number(Boolean(personFilter)) + Number(categoryFilter !== 'all')
+  const filteredRequests = useMemo(
+    () =>
+      data?.requests.filter(
+        (leave) =>
+          (!personFilter || leave.employment_id === personFilter) &&
+          (categoryFilter === 'all' ||
+            categoryOf(leave.policy_category) === categoryFilter),
+      ) ?? [],
+    [data, personFilter, categoryFilter],
   )
+  const pendingCount = data?.requests.filter(
+    (leave) => leave.status === 'pending',
+  ).length
 
   return (
-    <DashboardPage
-      title={mode === 'calendar' ? 'Calendar' : 'Leaves'}
-      // description="Holidays, leave and who is working from home."
-      skeleton="calendar"
-      wide
-      actions={
-        data && canWrite && mode === 'calendar' ? (
-          <Group aria-label="Calendar actions">
-            <Button
-              variant="outline"
-              render={<Link to="/dashboard/time-off/leaves" />}
-            >
-              Manage leaves
-            </Button>
-            <Button onClick={() => setDialog({ type: 'holiday' })}>
-              <CalendarPlus data-icon="inline-start" />
-              Holiday
-            </Button>
-          </Group>
-        ) : data && canWrite && mode === 'leaves' ? (
-          <Group aria-label="Leave management actions">
-            <Button
-              variant="outline"
-              render={<Link to="/dashboard/time-off" />}
-            >
-              Calendar
-            </Button>
-            <Button
-              onClick={() => setDialog({ type: 'leave', mode: 'recorded' })}
-            >
-              Record leave
-            </Button>
-            <Button
-              variant="outline"
-              onClick={() => setDialog({ type: 'policy' })}
-            >
-              New leave type
-            </Button>
-          </Group>
-        ) : undefined
-      }
-    >
-      {query.isPending && <CalendarSkeleton />}
-      {query.isError && (
-        <p className="text-sm text-destructive">{query.error.message}</p>
-      )}
-      {data && mode === 'calendar' && (
-        <>
-          <div className="flex flex-wrap items-center justify-between gap-3">
+    <DashboardPage title={title} skeleton="calendar" wide showHeading={false}>
+      <div className="mx-auto grid max-w-6xl gap-8 pb-8 pt-2 sm:pt-4">
+        <header className="flex flex-wrap items-end justify-between gap-4">
+          <div className="grid gap-2">
+            <h1 className="text-[2rem] font-semibold leading-none tracking-[-0.045em] sm:text-4xl">
+              {title}
+            </h1>
             <p className="text-sm text-muted-foreground">
-              Click a leave or holiday to review it. Use a person filter to
-              focus the calendar.
+              {isCalendar
+                ? 'Team leave, remote work and holidays'
+                : 'Review requests and manage leave records'}
             </p>
-            <div className="flex flex-wrap items-center gap-2">
-              <NativeSelect
-                className="w-48"
-                value={personFilter}
-                onChange={(event) => setPersonFilter(event.target.value)}
-                aria-label="Filter calendar by person"
-              >
-                <NativeSelectOption value="">Everyone</NativeSelectOption>
-                {data.people.map((person) => (
-                  <NativeSelectOption
-                    key={person.employment_id}
-                    value={person.employment_id}
-                  >
-                    {person.first_name} {person.last_name ?? ''}
-                  </NativeSelectOption>
-                ))}
-              </NativeSelect>
-              <NativeSelect
-                className="w-36"
-                value={categoryFilter}
-                onChange={(event) =>
-                  setCategoryFilter(event.target.value as 'all' | LeaveCategory)
+          </div>
+          <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+            <Button
+              variant="ghost"
+              className="h-12 px-2 text-sm text-muted-foreground hover:text-foreground sm:h-12"
+              render={
+                isCalendar ? (
+                  <Link
+                    to="/dashboard/time-off/leaves"
+                    search={pendingCount ? { view: 'pending' } : {}}
+                  />
+                ) : (
+                  <Link to="/dashboard/time-off" />
+                )
+              }
+            >
+              {isCalendar ? 'Leave requests' : 'Calendar'}
+              {isCalendar && Boolean(pendingCount) && (
+                <span className="rounded-full bg-muted px-2 text-xs tabular-nums text-foreground">
+                  {pendingCount}
+                </span>
+              )}
+            </Button>
+            {data && canWrite && (
+              <Button
+                className="h-12 rounded-xl px-2 text-sm motion-safe:transition-[scale,background-color] motion-safe:duration-150 motion-safe:active:scale-[0.97] sm:h-12 sm:px-4"
+                onClick={() =>
+                  setDialog(
+                    isCalendar
+                      ? { type: 'holiday' }
+                      : { type: 'leave', mode: 'recorded' },
+                  )
                 }
-                aria-label="Filter calendar by event type"
               >
-                <NativeSelectOption value="all">All types</NativeSelectOption>
-                <NativeSelectOption value="paid">Paid leave</NativeSelectOption>
-                <NativeSelectOption value="unpaid">
-                  Unpaid leave
-                </NativeSelectOption>
-                <NativeSelectOption value="wfh">WFH</NativeSelectOption>
-              </NativeSelect>
-            </div>
+                <CalendarPlus strokeWidth={1.75} />
+                {isCalendar ? 'Add holiday' : 'Record leave'}
+              </Button>
+            )}
           </div>
-          <TodayStrip
-            data={{
-              ...data,
-              requests: filteredRequests ?? data.requests,
-            }}
+        </header>
+        {query.isPending && <CalendarSkeleton />}
+        {query.isError && (
+          <p role="alert" className="text-sm text-destructive">
+            {query.error.message}
+          </p>
+        )}
+        {data && isCalendar && (
+          <TimeOffCalendar
+            holidays={data.holidays}
+            requests={filteredRequests}
+            today={data.today}
+            workingDays={data.workingDays}
+            showAgenda
+            onHolidayClick={
+              canWrite
+                ? (holiday) => setDialog({ type: 'holiday', holiday })
+                : undefined
+            }
+            onLeaveClick={(leave) => setDialog({ type: 'details', leave })}
+            filters={
+              <Popover>
+                <PopoverTrigger
+                  render={<Button variant="outline" />}
+                  className="h-10 rounded-xl px-2 motion-safe:transition-[scale,background-color] motion-safe:duration-150 motion-safe:active:scale-[0.97] sm:h-10 sm:px-4"
+                >
+                  <SlidersHorizontal strokeWidth={1.75} />
+                  Filters
+                  {activeFilters > 0 && (
+                    <span className="rounded-full bg-secondary px-2 text-xs tabular-nums">
+                      {activeFilters}
+                    </span>
+                  )}
+                </PopoverTrigger>
+                <PopoverPopup
+                  align="end"
+                  sideOffset={8}
+                  className="w-64 rounded-xl duration-180 ease-[cubic-bezier(0.23,1,0.32,1)] data-ending-style:scale-98 data-ending-style:opacity-0 data-ending-style:duration-120 motion-reduce:duration-0"
+                >
+                  <div className="grid gap-4">
+                    <div className="flex items-center justify-between gap-2">
+                      <PopoverTitle className="text-sm">
+                        Calendar filters
+                      </PopoverTitle>
+                      {activeFilters > 0 && (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => {
+                            setPersonFilter('')
+                            setCategoryFilter('all')
+                          }}
+                        >
+                          Clear
+                        </Button>
+                      )}
+                    </div>
+                    <label className="grid gap-2 text-sm font-medium">
+                      Person
+                      <NativeSelect
+                        className="w-full [&>select]:h-10"
+                        value={personFilter}
+                        onChange={(event) =>
+                          setPersonFilter(event.target.value)
+                        }
+                      >
+                        <NativeSelectOption value="">
+                          Everyone
+                        </NativeSelectOption>
+                        {data.people.map((person) => (
+                          <NativeSelectOption
+                            key={person.employment_id}
+                            value={person.employment_id}
+                          >
+                            {person.first_name} {person.last_name ?? ''}
+                          </NativeSelectOption>
+                        ))}
+                      </NativeSelect>
+                    </label>
+                    <label className="grid gap-2 text-sm font-medium">
+                      Leave type
+                      <NativeSelect
+                        className="w-full [&>select]:h-10"
+                        value={categoryFilter}
+                        onChange={(event) =>
+                          setCategoryFilter(
+                            event.target.value as 'all' | LeaveCategory,
+                          )
+                        }
+                      >
+                        <NativeSelectOption value="all">
+                          All leave types
+                        </NativeSelectOption>
+                        <NativeSelectOption value="paid">
+                          Paid leave
+                        </NativeSelectOption>
+                        <NativeSelectOption value="unpaid">
+                          Unpaid leave
+                        </NativeSelectOption>
+                        <NativeSelectOption value="wfh">
+                          Work from home
+                        </NativeSelectOption>
+                      </NativeSelect>
+                    </label>
+                  </div>
+                </PopoverPopup>
+              </Popover>
+            }
           />
-          <div className="min-w-0">
-            <TimeOffCalendar
-              holidays={data.holidays}
-              requests={filteredRequests ?? data.requests}
-              today={data.today}
-              workingDays={data.workingDays}
-              onHolidayClick={
-                canWrite
-                  ? (holiday) => setDialog({ type: 'holiday', holiday })
-                  : undefined
-              }
-              onLeaveClick={() =>
-                void navigate({ to: '/dashboard/time-off/leaves' })
-              }
-            />
-          </div>
-          {dialog?.type === 'leave' && (
-            <LeaveDialog
+        )}
+        {data && !isCalendar && (
+          <>
+            <LeaveTable
               data={data}
-              mode={dialog.mode}
-              onClose={() => setDialog(null)}
+              canWrite={canWrite}
+              tab={leaveView}
+              onTabChange={onLeaveViewChange}
+              onDetails={(leave) => setDialog({ type: 'details', leave })}
             />
-          )}
-          {dialog?.type === 'holiday' && (
-            <HolidayDialog
-              holiday={dialog.holiday}
-              onClose={() => setDialog(null)}
-            />
-          )}
-          {dialog?.type === 'policy' && (
-            <PolicyDialog
-              policy={dialog.policy}
-              onClose={() => setDialog(null)}
-            />
-          )}
-        </>
+            <Card className="min-w-0">
+              <Collapsible>
+                <CollapsibleTrigger
+                  render={<Button variant="ghost" />}
+                  className="group h-auto min-h-16 w-full justify-between gap-4 rounded-xl px-4 py-4 text-left sm:px-6"
+                >
+                  <span className="min-w-0">
+                    <span className="block font-semibold">
+                      Balances, leave types and holidays
+                    </span>
+                    <span className="mt-1 block whitespace-normal text-xs text-muted-foreground">
+                      Company settings and employee balances
+                    </span>
+                  </span>
+                  <ChevronDown className="motion-safe:transition-transform group-data-panel-open:rotate-180" />
+                </CollapsibleTrigger>
+                <CollapsiblePanel className="ease-[cubic-bezier(0.23,1,0.32,1)] data-ending-style:duration-150 motion-reduce:duration-0">
+                  <div className="grid gap-4 border-t p-4 sm:p-6">
+                    {canWrite && (
+                      <div className="flex justify-end">
+                        <Button
+                          variant="outline"
+                          onClick={() => setDialog({ type: 'policy' })}
+                        >
+                          New leave type
+                        </Button>
+                      </div>
+                    )}
+                    <div className="grid items-start gap-4 lg:grid-cols-2">
+                      <PolicyCard
+                        data={data}
+                        canWrite={canWrite}
+                        onEdit={(policy) =>
+                          setDialog({ type: 'policy', policy })
+                        }
+                      />
+                      <HolidayCard
+                        data={data}
+                        canWrite={canWrite}
+                        onEdit={(holiday) =>
+                          setDialog({ type: 'holiday', holiday })
+                        }
+                      />
+                    </div>
+                    <BalanceTable data={data} />
+                  </div>
+                </CollapsiblePanel>
+              </Collapsible>
+            </Card>
+          </>
+        )}
+      </div>
+      {data && dialog?.type === 'leave' && (
+        <LeaveDialog data={data} mode={dialog.mode} onClose={closeDialog} />
       )}
-      {data && mode === 'leaves' && (
-        <>
-          <div className="grid gap-5 xl:grid-cols-[1fr_300px]">
-            <div className="min-w-0">
-              <LeaveTable data={data} canWrite={canWrite} />
-              <BalanceTable data={data} />
-            </div>
-            <div className="flex flex-col gap-5">
-              <PolicyCard
-                data={data}
-                canWrite={canWrite}
-                onEdit={(policy) => setDialog({ type: 'policy', policy })}
-              />
-              <HolidayCard
-                data={data}
-                canWrite={canWrite}
-                onEdit={(holiday) => setDialog({ type: 'holiday', holiday })}
-              />
-            </div>
-          </div>
-          {dialog?.type === 'leave' && (
-            <LeaveDialog
-              data={data}
-              mode={dialog.mode}
-              onClose={() => setDialog(null)}
-            />
-          )}
-          {dialog?.type === 'holiday' && (
-            <HolidayDialog
-              holiday={dialog.holiday}
-              onClose={() => setDialog(null)}
-            />
-          )}
-          {dialog?.type === 'policy' && (
-            <PolicyDialog
-              policy={dialog.policy}
-              onClose={() => setDialog(null)}
-            />
-          )}
-        </>
+      {data && dialog?.type === 'details' && (
+        <LeaveDetails
+          leave={
+            data.requests.find((leave) => leave.id === dialog.leave.id) ??
+            dialog.leave
+          }
+          canWrite={canWrite && isCalendar}
+          onClose={closeDialog}
+        />
+      )}
+      {dialog?.type === 'holiday' && (
+        <HolidayDialog holiday={dialog.holiday} onClose={closeDialog} />
+      )}
+      {dialog?.type === 'policy' && (
+        <PolicyDialog policy={dialog.policy} onClose={closeDialog} />
       )}
     </DashboardPage>
+  )
+}
+
+function LeaveDetails({
+  leave,
+  canWrite,
+  onClose,
+}: {
+  leave: CalendarLeave
+  canWrite: boolean
+  onClose: () => void
+}) {
+  const [open, setOpen] = useState(true)
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={setOpen}
+      onOpenChangeComplete={(isOpen) => {
+        if (!isOpen) onClose()
+      }}
+    >
+      <DialogPopup className="ease-[cubic-bezier(0.23,1,0.32,1)] data-ending-style:duration-150 motion-reduce:duration-0">
+        <DialogHeader>
+          <DialogTitle>{leave.policy_name}</DialogTitle>
+          <DialogDescription>
+            {leave.first_name} {leave.last_name}
+          </DialogDescription>
+        </DialogHeader>
+        <DialogPanel>
+          <dl className="grid gap-4 text-sm">
+            <div className="grid gap-2">
+              <dt className="text-muted-foreground">Dates</dt>
+              <dd className="font-medium">
+                {formatDay(leave.start_date, true)}
+                {leave.end_date !== leave.start_date &&
+                  ` – ${formatDay(leave.end_date, true)}`}
+              </dd>
+            </div>
+            <div className="grid gap-2">
+              <dt className="text-muted-foreground">Status</dt>
+              <dd className="font-medium capitalize">
+                {leave.status === 'pending'
+                  ? 'Awaiting approval'
+                  : leave.status}
+              </dd>
+            </div>
+            {leave.duration_days !== undefined && (
+              <div className="grid gap-2">
+                <dt className="text-muted-foreground">Working days</dt>
+                <dd className="font-medium tabular-nums">
+                  {Number(leave.duration_days)}
+                </dd>
+              </div>
+            )}
+            {leave.reason && (
+              <div className="grid gap-2">
+                <dt className="text-muted-foreground">Reason</dt>
+                <dd className="whitespace-pre-wrap break-words">
+                  {leave.reason}
+                </dd>
+              </div>
+            )}
+          </dl>
+        </DialogPanel>
+        {leave.status === 'pending' && canWrite && (
+          <DialogFooter>
+            <Button
+              render={
+                <Link
+                  to="/dashboard/time-off/leaves"
+                  search={{ view: 'pending' }}
+                />
+              }
+            >
+              Review requests <ChevronRight />
+            </Button>
+          </DialogFooter>
+        )}
+      </DialogPopup>
+    </Dialog>
   )
 }
 
@@ -378,127 +566,22 @@ function PersonCell({
   detail?: string
 }) {
   return (
-    <div className="flex min-w-0 items-center gap-2.5">
-      <Avatar className="size-7">
+    <span className="flex min-w-0 items-center gap-2">
+      <Avatar className="size-8 shrink-0" aria-hidden="true">
         {avatar && <AvatarImage src={avatar} alt="" />}
         <AvatarFallback className="text-[10px]">
           {initials(first, last)}
         </AvatarFallback>
       </Avatar>
-      <div className="min-w-0">
-        <p className="truncate font-medium">
+      <span className="min-w-0">
+        <span className="block break-words text-sm font-medium">
           {first} {last ?? ''}
-        </p>
+        </span>
         {detail && (
-          <p className="truncate text-xs text-muted-foreground">{detail}</p>
+          <span className="block text-xs text-muted-foreground">{detail}</span>
         )}
-      </div>
-    </div>
-  )
-}
-
-function CategoryBadge({ category, name }: { category: string; name: string }) {
-  const style = categoryStyles[categoryOf(category)]
-  return (
-    <span
-      className={cn(
-        'inline-flex items-center gap-1.5 rounded-md px-2 py-0.5 text-xs font-medium',
-        style.chip,
-      )}
-    >
-      <span className={cn('size-1.5 rounded-full', style.dot)} />
-      {name}
+      </span>
     </span>
-  )
-}
-
-/** Who is away or remote today, and the next holiday, in one line. */
-function TodayStrip({ data }: { data: Data }) {
-  const active = data.requests.filter(
-    (leave) =>
-      (leave.status === 'approved' || leave.status === 'pending') &&
-      leave.start_date <= data.today &&
-      leave.end_date >= data.today,
-  )
-  const away = active.filter(
-    (leave) => categoryOf(leave.policy_category) !== 'wfh',
-  )
-  const remote = active.filter(
-    (leave) => categoryOf(leave.policy_category) === 'wfh',
-  )
-  const nextHoliday = data.holidays.find(
-    (holiday) => holiday.date >= data.today,
-  )
-  const todayIsOff = !data.workingDays.includes(
-    new Date(`${data.today}T00:00:00Z`).getUTCDay(),
-  )
-  return (
-    <div className="mb-5 grid gap-3 sm:grid-cols-3">
-      <StripItem
-        label="Away today"
-        empty={todayIsOff ? 'Weekly off today' : 'Everyone is in'}
-      >
-        {away.map((leave) => (
-          <span key={leave.id} className="flex items-center gap-2">
-            <span className="truncate">
-              {leave.first_name} {leave.last_name ?? ''}
-            </span>
-            <CategoryBadge
-              category={leave.policy_category}
-              name={`until ${formatDay(leave.end_date)}`}
-            />
-          </span>
-        ))}
-      </StripItem>
-      <StripItem label="Working from home" empty="Nobody today">
-        {remote.map((leave) => (
-          <span key={leave.id} className="truncate">
-            {leave.first_name} {leave.last_name ?? ''}
-          </span>
-        ))}
-      </StripItem>
-      <StripItem label="Next holiday" empty="None scheduled">
-        {nextHoliday && (
-          <span className="flex items-center gap-2">
-            <span className="truncate">{nextHoliday.name}</span>
-            <span
-              className={cn(
-                'rounded-md px-2 py-0.5 text-xs font-medium',
-                holidayStyle.chip,
-              )}
-            >
-              {formatDay(nextHoliday.date)}
-            </span>
-          </span>
-        )}
-      </StripItem>
-    </div>
-  )
-}
-
-function StripItem({
-  label,
-  empty,
-  children,
-}: {
-  label: string
-  empty: string
-  children: React.ReactNode
-}) {
-  const items = (Array.isArray(children) ? children : [children]).filter(
-    Boolean,
-  )
-  return (
-    <div className="rounded-xl border bg-card px-4 py-3">
-      <p className="text-xs font-medium text-muted-foreground">{label}</p>
-      <div className="mt-1.5 flex flex-col gap-1 text-sm">
-        {items.length ? (
-          items
-        ) : (
-          <span className="text-muted-foreground">{empty}</span>
-        )}
-      </div>
-    </div>
   )
 }
 
@@ -689,24 +772,37 @@ function HolidayCard({
 
 function statusBadge(leave: Leave) {
   if (leave.status === 'pending')
-    return <Badge variant="warning">Awaiting approval</Badge>
+    return (
+      <Badge variant="warning" className="text-xs text-amber-300">
+        Pending
+      </Badge>
+    )
   if (leave.status === 'approved')
     return (
-      <Badge variant="success">
+      <Badge variant="success" className="text-xs text-emerald-300">
         {leave.entry_type === 'recorded' ? 'Recorded' : 'Approved'}
       </Badge>
     )
   return (
-    <Badge variant="secondary" className="capitalize">
+    <Badge variant="secondary" className="text-xs capitalize">
       {leave.status}
     </Badge>
   )
 }
 
-function LeaveTable({ data, canWrite }: { data: Data; canWrite: boolean }) {
-  const [tab, setTab] = useState<'upcoming' | 'past' | 'pending' | 'all'>(
-    'upcoming',
-  )
+function LeaveTable({
+  data,
+  canWrite,
+  tab,
+  onTabChange,
+  onDetails,
+}: {
+  data: Data
+  canWrite: boolean
+  tab: LeaveView
+  onTabChange?: (view: LeaveView) => void
+  onDetails: (leave: Leave) => void
+}) {
   const review = useTimeOffAction()
   const rows = useMemo(() => {
     const list = data.requests.filter((leave) => {
@@ -727,104 +823,107 @@ function LeaveTable({ data, canWrite }: { data: Data; canWrite: boolean }) {
     (leave) => leave.status === 'pending',
   ).length
   return (
-    <section className="mt-8">
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-base font-semibold">Leave</h2>
-        <Tabs
-          value={tab}
-          onValueChange={(value) => setTab(value as typeof tab)}
-        >
-          <TabsList>
-            <TabsTab value="upcoming">Current & upcoming</TabsTab>
-            <TabsTab value="pending">
-              To review
-              {pendingCount ? (
-                <Badge variant="warning" size="sm">
-                  {pendingCount}
-                </Badge>
-              ) : null}
-            </TabsTab>
-            <TabsTab value="past">Past</TabsTab>
-            <TabsTab value="all">All</TabsTab>
-          </TabsList>
-        </Tabs>
-      </div>
-      {rows.length ? (
-        <Table variant="card">
-          <TableHeader>
-            <TableRow className="hover:bg-transparent">
-              <TableHead>Person</TableHead>
-              <TableHead>Type</TableHead>
-              <TableHead>Dates</TableHead>
-              <TableHead className="text-right">Working days</TableHead>
-              <TableHead>Status</TableHead>
-              {canWrite && <TableHead className="w-px" />}
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {rows.map((leave) => (
-              <TableRow key={leave.id}>
-                <TableCell>
-                  <PersonCell
-                    first={leave.first_name}
-                    last={leave.last_name}
-                    avatar={leave.avatar_url}
-                    detail={leave.reason ?? undefined}
-                  />
-                </TableCell>
-                <TableCell>
-                  <CategoryBadge
-                    category={leave.policy_category}
-                    name={leave.policy_name}
-                  />
-                </TableCell>
-                <TableCell className="whitespace-nowrap tabular-nums">
-                  {formatRange(leave.start_date, leave.end_date)}
-                </TableCell>
-                <TableCell className="text-right tabular-nums">
-                  {Number(leave.duration_days)}
-                </TableCell>
-                <TableCell>{statusBadge(leave)}</TableCell>
-                {canWrite && (
-                  <TableCell>
-                    <div className="flex justify-end gap-1.5">
-                      {leave.status === 'pending' && (
-                        <>
-                          <Button
-                            size="xs"
-                            variant="outline"
-                            disabled={review.isPending}
-                            onClick={() =>
-                              review.mutate({
-                                action: 'review',
-                                requestId: leave.id,
-                                decision: 'declined',
-                              })
-                            }
-                          >
-                            Decline
-                          </Button>
-                          <Button
-                            size="xs"
-                            disabled={review.isPending}
-                            onClick={() =>
-                              review.mutate({
-                                action: 'review',
-                                requestId: leave.id,
-                                decision: 'approved',
-                              })
-                            }
-                          >
-                            Approve
-                          </Button>
-                        </>
-                      )}
-                      {(leave.status === 'pending' ||
-                        leave.status === 'approved') && (
+    <Tabs
+      className="min-w-0 gap-4"
+      value={tab}
+      onValueChange={(value) => onTabChange?.(value as LeaveView)}
+    >
+      <TabsList
+        aria-label="Filter leave requests"
+        className="max-w-full [&_[data-slot=tab-indicator]]:motion-reduce:duration-0"
+      >
+        <TabsTab value="upcoming">Upcoming</TabsTab>
+        <TabsTab value="pending">
+          To review
+          {pendingCount ? (
+            <Badge variant="secondary" size="sm">
+              {pendingCount}
+            </Badge>
+          ) : null}
+        </TabsTab>
+        <TabsTab value="past">Past</TabsTab>
+        <TabsTab value="all">All</TabsTab>
+      </TabsList>
+      <TabsPanel value={tab} className="min-w-0">
+        {rows.length ? (
+          <Card className="min-w-0">
+            <ul className="divide-y divide-border px-4 sm:px-6">
+              {rows.map((leave) => (
+                <li
+                  key={leave.id}
+                  className="grid gap-2 py-4 md:grid-cols-[minmax(0,1fr)_auto] md:items-center md:gap-4"
+                >
+                  <button
+                    type="button"
+                    onClick={() => onDetails(leave)}
+                    className="group grid min-h-12 min-w-0 cursor-pointer grid-cols-[minmax(0,1fr)_auto] items-center gap-2 rounded-lg text-left outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring sm:gap-4"
+                  >
+                    <span className="min-w-0">
+                      <PersonCell
+                        first={leave.first_name}
+                        last={leave.last_name}
+                        avatar={leave.avatar_url}
+                        detail={leave.policy_name}
+                      />
+                      <span className="mt-2 block text-xs text-muted-foreground tabular-nums sm:pl-10">
+                        {formatRange(leave.start_date, leave.end_date)} ·{' '}
+                        {Number(leave.duration_days)}{' '}
+                        {Number(leave.duration_days) === 1
+                          ? 'working day'
+                          : 'working days'}
+                      </span>
+                    </span>
+                    <span className="flex items-center gap-2">
+                      {statusBadge(leave)}
+                      <ChevronRight
+                        className="size-4 shrink-0 text-muted-foreground"
+                        strokeWidth={1.75}
+                      />
+                    </span>
+                  </button>
+                  {canWrite &&
+                    (leave.status === 'pending' ||
+                      leave.status === 'approved') && (
+                      <div className="flex flex-wrap items-center gap-2 md:justify-end">
+                        {leave.status === 'pending' && (
+                          <>
+                            <Button
+                              variant="secondary"
+                              className="h-10"
+                              disabled={review.isPending}
+                              aria-label={`Approve ${leave.first_name}'s leave`}
+                              onClick={() =>
+                                review.mutate({
+                                  action: 'review',
+                                  requestId: leave.id,
+                                  decision: 'approved',
+                                })
+                              }
+                            >
+                              Approve
+                            </Button>
+                            <Button
+                              variant="ghost"
+                              className="h-10"
+                              disabled={review.isPending}
+                              aria-label={`Decline ${leave.first_name}'s leave`}
+                              onClick={() =>
+                                review.mutate({
+                                  action: 'review',
+                                  requestId: leave.id,
+                                  decision: 'declined',
+                                })
+                              }
+                            >
+                              Decline
+                            </Button>
+                          </>
+                        )}
                         <Button
-                          size="xs"
                           variant="ghost"
+                          className="h-10 text-muted-foreground"
                           disabled={review.isPending}
+                          aria-label={`Cancel ${leave.first_name}'s leave`}
                           onClick={() =>
                             review.mutate({
                               action: 'cancel',
@@ -834,31 +933,32 @@ function LeaveTable({ data, canWrite }: { data: Data; canWrite: boolean }) {
                         >
                           Cancel
                         </Button>
-                      )}
-                    </div>
-                  </TableCell>
-                )}
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      ) : (
-        <div className="rounded-xl border">
-          <EmptyState
-            icon={Inbox}
-            title="Nothing here"
-            description={
-              tab === 'pending'
-                ? 'No leave is waiting for approval.'
-                : 'No leave in this view.'
-            }
-          />
-        </div>
-      )}
-      {review.isError && (
-        <p className="mt-2 text-sm text-destructive">{review.error.message}</p>
-      )}
-    </section>
+                      </div>
+                    )}
+                </li>
+              ))}
+            </ul>
+          </Card>
+        ) : (
+          <div className="rounded-xl border">
+            <EmptyState
+              icon={Inbox}
+              title="Nothing here"
+              description={
+                tab === 'pending'
+                  ? 'No leave is waiting for approval.'
+                  : 'No leave in this view.'
+              }
+            />
+          </div>
+        )}
+        {review.isError && (
+          <p className="mt-2 text-sm text-destructive">
+            {review.error.message}
+          </p>
+        )}
+      </TabsPanel>
+    </Tabs>
   )
 }
 
@@ -868,7 +968,7 @@ function BalanceTable({ data }: { data: Data }) {
   )
   if (!data.balances.length || !paid.length) return null
   return (
-    <section className="mt-8">
+    <section className="min-w-0">
       <div className="mb-3">
         <h2 className="text-base font-semibold">Leave balances</h2>
         <p className="text-sm text-muted-foreground">
