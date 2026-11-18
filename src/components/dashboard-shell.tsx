@@ -176,7 +176,10 @@ function MobileTabBar() {
   if (!isMobile || !workspace) return null
 
   const tabs = [
-    ...navigation
+    ...[...navigation].sort((a, b) => {
+      const priority: Record<string, number> = { overview: 0, calendar: 1, payroll: 2, people: 3, docs: 4, agent: 5 }
+      return priority[a.resource] - priority[b.resource]
+    })
       .filter(
         ({ resource }) =>
           workspace.permissions[resource].read &&

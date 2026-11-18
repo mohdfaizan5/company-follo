@@ -12,10 +12,15 @@ if (!connectionString) {
 
 neonConfig.webSocketConstructor = ws
 const pool = new Pool({ connectionString })
+const trustedOrigins = (process.env.BETTER_AUTH_TRUSTED_ORIGINS ?? '')
+  .split(',')
+  .map((origin) => origin.trim())
+  .filter(Boolean)
 
 export const auth = betterAuth({
   // Neon exposes pg-compatible Pool behavior with a narrower Client.connect type.
   database: pool as unknown as PgPool,
+  trustedOrigins,
   emailAndPassword: {
     enabled: true,
   },

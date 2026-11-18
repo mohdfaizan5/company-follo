@@ -13,6 +13,7 @@ import { Button } from '#/components/ui/button'
 import { CardsSkeleton } from '#/components/page-skeletons'
 
 import { useWorkspace, workspaceQueryOptions } from '#/lib/workspace-client'
+import { timeOffQueryOptions } from '#/routes/dashboard/time-off'
 import {
   Card,
   CardDescription,
@@ -79,6 +80,7 @@ function Dashboard() {
 function OverviewContent() {
   const overview = useQuery(overviewQueryOptions)
   const { data: workspace } = useWorkspace(true)
+  const leave = useQuery({ ...timeOffQueryOptions, enabled: Boolean(workspace?.permissions.calendar.read) })
   if (overview.isPending) return <CardsSkeleton />
 
   if (overview.isError)
@@ -88,6 +90,26 @@ function OverviewContent() {
 
   return (
     <>
+      {can?.calendar.read && (
+        <Card className="mb-7">
+          <CardHeader>
+            <CardTitle>Leave to review</CardTitle>
+            <CardDescription>Requests waiting for a decision, ordered by start date.</CardDescription>
+          </CardHeader>
+          <CardPanel>
+            {leave.isPending ? <p className="text-sm text-muted-foreground">Loading requests…</p> : leave.isError ? <p className="text-sm text-destructive">Could not load leave requests.</p> : !leave.data?.requests.some((request) => request.status === 'pending') ? <p className="text-sm text-muted-foreground">No leave requests need review.</p> : (
+              <div className="divide-y">
+                {leave.data.requests.filter((request) => request.status === 'pending').sort((a, b) => a.start_date.localeCompare(b.start_date)).map((request) => (
+                  <div key={request.id} className="flex flex-wrap items-center justify-between gap-3 py-4 text-sm">
+                    <div className="min-w-0"><p className="font-medium">{request.first_name} {request.last_name}</p><p className="text-muted-foreground">{request.policy_name} · {request.start_date} – {request.end_date} · {Number(request.duration_days)} working days</p>{request.reason && <p className="mt-1 break-words">{request.reason}</p>}</div>
+                    <Button variant="outline" render={<Link to="/dashboard/time-off/leaves" />}>Review leave</Button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </CardPanel>
+        </Card>
+      )}
       <div className="grid gap-3 md:grid-cols-3">
         {can?.people.read && (
           <Metric
