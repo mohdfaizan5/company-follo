@@ -5,9 +5,10 @@ import {
   ChevronDown,
   ChevronLeft,
   ChevronRight,
+  CircleAlertIcon,
+  Form,
 } from 'lucide-react'
 import { Button } from '#/components/ui/button'
-import { Card } from '#/components/ui/card'
 import {
   Collapsible,
   CollapsiblePanel,
@@ -15,6 +16,15 @@ import {
 } from '#/components/ui/collapsible'
 import { ToggleGroup, ToggleGroupItem } from '#/components/ui/toggle-group'
 import { cn } from '#/lib/utils'
+import {
+  Frame,
+  FrameDescription,
+  FrameFooter,
+  FrameHeader,
+  FrameTitle,
+} from '@/components/ui/frame'
+
+import { Card, CardPanel } from '@/components/ui/card'
 
 export type CalendarHoliday = {
   id: string
@@ -229,51 +239,25 @@ export function TimeOffCalendar({
         showAgenda && 'xl:grid-cols-[minmax(0,1fr)_17rem] xl:gap-8',
       )}
     >
-      <Card className="min-w-0">
-        <div className="grid gap-4 px-4 pt-4 sm:px-6 sm:pt-6">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2
-              aria-live="polite"
-              className="text-lg font-semibold tracking-tight tabular-nums sm:text-xl"
+      <Frame className="w-full ">
+        <FrameHeader className="flex justify-between! px-4! py-2! flex-row items-center">
+          <FrameTitle>
+            {view === 'year'
+              ? cursor.year
+              : `${MONTHS[cursor.month]} ${cursor.year}`}
+          </FrameTitle>
+
+          <div className="flex items-center gap-2">
+            <Button
+              variant="ghost"
+              className={cn('', PRESS)}
+              onClick={() => {
+                setCursor(dateCursor(today))
+                setSelectedDate(today)
+              }}
             >
-              {view === 'year'
-                ? cursor.year
-                : `${MONTHS[cursor.month]} ${cursor.year}`}
-            </h2>
-            <div className="flex items-center gap-2">
-              <Button
-                variant="ghost"
-                className={cn('h-10 px-2 sm:h-10', PRESS)}
-                onClick={() => {
-                  setCursor(dateCursor(today))
-                  setSelectedDate(today)
-                }}
-              >
-                Today
-              </Button>
-              <Button
-                size="icon"
-                variant="ghost"
-                className={cn('size-10 sm:size-10', PRESS)}
-                aria-label={
-                  view === 'year' ? 'Previous year' : 'Previous month'
-                }
-                onClick={() => shift(-1)}
-              >
-                <ChevronLeft strokeWidth={1.75} />
-              </Button>
-              <Button
-                size="icon"
-                variant="ghost"
-                className={cn('size-10 sm:size-10', PRESS)}
-                aria-label={view === 'year' ? 'Next year' : 'Next month'}
-                onClick={() => shift(1)}
-              >
-                <ChevronRight strokeWidth={1.75} />
-              </Button>
-            </div>
-          </div>
-          <div className="flex flex-wrap items-center justify-between gap-2">
+              Today
+            </Button>
             <ToggleGroup
               className="rounded-xl border bg-background/55"
               value={[view]}
@@ -286,7 +270,7 @@ export function TimeOffCalendar({
               <ToggleGroupItem
                 value="month"
                 className={cn(
-                  'h-10 rounded-lg px-4 text-muted-foreground data-pressed:bg-accent data-pressed:text-foreground sm:h-10',
+                  ' rounded-lg px-4 text-muted-foreground data-pressed:bg-accent data-pressed:text-foreground ',
                   PRESS,
                 )}
               >
@@ -295,7 +279,7 @@ export function TimeOffCalendar({
               <ToggleGroupItem
                 value="year"
                 className={cn(
-                  'h-10 rounded-lg px-4 text-muted-foreground data-pressed:bg-accent data-pressed:text-foreground sm:h-10',
+                  'rounded-lg px-4 text-muted-foreground data-pressed:bg-accent data-pressed:text-foreground',
                   PRESS,
                 )}
               >
@@ -303,84 +287,126 @@ export function TimeOffCalendar({
               </ToggleGroupItem>
             </ToggleGroup>
             {filters}
+            <Button
+              size="icon-sm"
+              variant="ghost"
+              className={cn('', PRESS)}
+              aria-label={view === 'year' ? 'Previous year' : 'Previous month'}
+              onClick={() => shift(-1)}
+            >
+              <ChevronLeft strokeWidth={1.75} />
+            </Button>
+            <Button
+              size="icon-sm"
+              variant="ghost"
+              className={cn('', PRESS)}
+              aria-label={view === 'year' ? 'Next year' : 'Next month'}
+              onClick={() => shift(1)}
+            >
+              <ChevronRight strokeWidth={1.75} />
+            </Button>
           </div>
-        </div>
-        {view === 'month' ? (
-          <MonthGrid
-            year={cursor.year}
-            month={cursor.month}
-            days={days}
-            today={today}
-            working={working}
-            onHolidayClick={onHolidayClick}
-            onLeaveClick={onLeaveClick}
-            selectedDate={selectedDate}
-            onDateSelect={setSelectedDate}
-          />
-        ) : (
-          <YearGrid
-            year={cursor.year}
-            days={days}
-            today={today}
-            working={working}
-            onPickMonth={(month) => {
-              setCursor({ year: cursor.year, month })
-              setSelectedDate(null)
-              setView('month')
-            }}
-          />
-        )}
-        {!showAgenda && selectedDate && (
-          <div className="border-t p-4 sm:p-6">{agenda}</div>
-        )}
-        <CalendarLegend />
-      </Card>
+        </FrameHeader>
+        <Card>
+          <CardPanel className="p-0!">
+            {view === 'month' ? (
+              <MonthGrid
+                year={cursor.year}
+                month={cursor.month}
+                days={days}
+                today={today}
+                working={working}
+                onHolidayClick={onHolidayClick}
+                onLeaveClick={onLeaveClick}
+                selectedDate={selectedDate}
+                onDateSelect={setSelectedDate}
+              />
+            ) : (
+              <YearGrid
+                year={cursor.year}
+                days={days}
+                today={today}
+                working={working}
+                onPickMonth={(month) => {
+                  setCursor({ year: cursor.year, month })
+                  setSelectedDate(null)
+                  setView('month')
+                }}
+              />
+            )}
+            {!showAgenda && selectedDate && (
+              <div className="border-t p-4 sm:p-6">{agenda}</div>
+            )}
+          </CardPanel>
+        </Card>
+        <FrameFooter>
+          <CalendarLegend />
+        </FrameFooter>
+      </Frame>
+
       {showAgenda && (
         <aside
           aria-label="Calendar details"
           className="grid min-w-0 gap-4 sm:max-xl:grid-cols-2"
         >
-          <Card className="min-w-0 p-4 sm:p-6">{agenda}</Card>
-          <Card className="min-w-0">
-            <div className="grid gap-2 p-4 sm:p-6">
-              <h2 className="text-base font-semibold tracking-tight">
-                Next holiday
-              </h2>
-              {nextHoliday ? (
-                <button
-                  type="button"
-                  className={cn(
-                    'flex min-h-12 min-w-0 items-center gap-4 rounded-lg text-left outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring',
-                    PRESS,
-                  )}
-                  onClick={() => pickDate(nextHoliday.date)}
-                >
-                  <CalendarDays
-                    className="size-4 shrink-0 text-muted-foreground"
-                    strokeWidth={1.75}
-                    aria-hidden="true"
-                  />
-                  <span className="min-w-0 flex-1">
-                    <span className="block break-words text-sm font-medium">
-                      {nextHoliday.name}
+          <Frame className="w-full ">
+            <FrameHeader className="flex justify-between! px-4! py-2! flex-row items-center">
+              <FrameTitle>
+                {view === 'year'
+                  ? cursor.year
+                  : `${MONTHS[cursor.month]} ${cursor.year}`}
+              </FrameTitle>
+            </FrameHeader>
+            <Card>
+              <CardPanel className="p-0!">{agenda}</CardPanel>
+            </Card>
+            {/* <FrameFooter>
+              <CalendarLegend />
+            </FrameFooter> */}
+          </Frame>
+          {/* <Card className="min-w-0 p-4 sm:p-6"></Card> */}
+          <Frame className="w-full ">
+            <FrameHeader className="flex justify-between! px-4! py-2! flex-row items-center">
+              <FrameTitle>Next holiday</FrameTitle>
+            </FrameHeader>
+            <Card>
+              <CardPanel className="p-0!">
+                {nextHoliday ? (
+                  <button
+                    type="button"
+                    className={cn(
+                      'flex min-h-12 min-w-0 items-center gap-4 rounded-lg text-left outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring',
+                      PRESS,
+                    )}
+                    onClick={() => pickDate(nextHoliday.date)}
+                  >
+                    <CalendarDays
+                      className="size-4 shrink-0 text-muted-foreground"
+                      strokeWidth={1.75}
+                      aria-hidden="true"
+                    />
+                    <span className="min-w-0 flex-1">
+                      <span className="block break-words text-sm font-medium">
+                        {nextHoliday.name}
+                      </span>
+                      <span className="block text-xs leading-5 text-muted-foreground">
+                        {formatDay(nextHoliday.date, true)}
+                      </span>
                     </span>
-                    <span className="block text-xs leading-5 text-muted-foreground">
-                      {formatDay(nextHoliday.date, true)}
-                    </span>
-                  </span>
-                  <ChevronRight
-                    className="size-4 shrink-0 text-muted-foreground"
-                    strokeWidth={1.75}
-                    aria-hidden="true"
-                  />
-                </button>
-              ) : (
-                <p className="text-sm text-muted-foreground">
-                  No upcoming holidays scheduled.
-                </p>
-              )}
-            </div>
-          </Card>
+                    <ChevronRight
+                      className="size-4 shrink-0 text-muted-foreground"
+                      strokeWidth={1.75}
+                      aria-hidden="true"
+                    />
+                  </button>
+                ) : (
+                  <p className="text-sm text-muted-foreground">
+                    No upcoming holidays scheduled.
+                  </p>
+                )}
+              </CardPanel>
+            </Card>
+          </Frame>
         </aside>
       )}
     </div>
@@ -435,7 +461,7 @@ function MonthGrid({
   onDateSelect: (date: string) => void
 }) {
   return (
-    <div className="@container p-2 sm:p-4">
+    <div className="@container p-2 px-4">
       <div className="grid grid-cols-7 py-2 text-center text-xs font-medium text-muted-foreground">
         {WEEKDAYS.map((day) => (
           <span key={day}>{day}</span>
@@ -631,7 +657,7 @@ function DayAgenda({
             <Collapsible>
               <CollapsibleTrigger
                 render={<Button variant="ghost" />}
-                className="group h-10 px-2 text-muted-foreground"
+                className="group px-2 text-muted-foreground"
               >
                 Show {leaves.length - 4} more
                 <ChevronDown className="motion-safe:transition-transform group-data-panel-open:rotate-180" />
@@ -724,7 +750,7 @@ function YearGrid({
           <button
             type="button"
             onClick={() => onPickMonth(month)}
-            className="mb-2 min-h-10 rounded-lg px-2 text-sm font-medium outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
+            className="mb-2  rounded-lg px-2 text-sm font-medium outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
           >
             {name}
           </button>

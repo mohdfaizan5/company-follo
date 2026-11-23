@@ -206,22 +206,22 @@ export function TimeOffPage({
 
   return (
     <DashboardPage title={title} skeleton="calendar" wide showHeading={false}>
-      <div className="mx-auto grid max-w-6xl gap-8 pb-8 pt-2 sm:pt-4">
+      <div className="mx-auto grid max-w-6xl gap-4 pb-8">
         <header className="flex flex-wrap items-end justify-between gap-4">
           <div className="grid gap-2">
-            <h1 className="text-[2rem] font-semibold leading-none tracking-[-0.045em] sm:text-4xl">
+            <h1 className="text-base font-semibold leading-none tracking-[-0.045em] ">
               {title}
             </h1>
-            <p className="text-sm text-muted-foreground">
+            {/* <p className="text-sm text-muted-foreground">
               {isCalendar
                 ? 'Team leave, remote work and holidays'
                 : 'Review requests and manage leave records'}
-            </p>
+            </p> */}
           </div>
           <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
             <Button
-              variant="ghost"
-              className="h-12 px-2 text-sm text-muted-foreground hover:text-foreground sm:h-12"
+              variant="outline"
+              className=""
               render={
                 isCalendar ? (
                   <Link
@@ -242,7 +242,7 @@ export function TimeOffPage({
             </Button>
             {data && canWrite && (
               <Button
-                className="h-12 rounded-xl px-2 text-sm motion-safe:transition-[scale,background-color] motion-safe:duration-150 motion-safe:active:scale-[0.97] sm:h-12 sm:px-4"
+                className="motion-safe:transition-[scale,background-color] motion-safe:duration-150 motion-safe:active:scale-[0.97"
                 onClick={() =>
                   setDialog(
                     isCalendar
@@ -280,7 +280,7 @@ export function TimeOffPage({
               <Popover>
                 <PopoverTrigger
                   render={<Button variant="outline" />}
-                  className="h-10 rounded-xl px-2 motion-safe:transition-[scale,background-color] motion-safe:duration-150 motion-safe:active:scale-[0.97] sm:h-10 sm:px-4"
+                  className="rounded-xl px-2 motion-safe:transition-[scale,background-color] motion-safe:duration-150 motion-safe:active:scale-[0.97] sm:px-4"
                 >
                   <SlidersHorizontal strokeWidth={1.75} />
                   Filters
@@ -304,6 +304,7 @@ export function TimeOffPage({
                         <Button
                           variant="ghost"
                           size="sm"
+
                           onClick={() => {
                             setPersonFilter('')
                             setCategoryFilter('all')
