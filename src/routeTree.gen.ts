@@ -27,6 +27,8 @@ import { Route as ApiWorkspaceRouteImport } from './routes/api/workspace'
 import { Route as DashboardIndexRouteImport } from './routes/dashboard/index'
 import { Route as DashboardAgentRouteImport } from './routes/dashboard/agent'
 import { Route as DashboardAssistantRouteImport } from './routes/dashboard/assistant'
+import { Route as DashboardCalendarRouteImport } from './routes/dashboard/calendar'
+import { Route as DashboardFinanceRouteImport } from './routes/dashboard/finance'
 import { Route as DashboardMeRouteImport } from './routes/dashboard/me'
 import { Route as DashboardMyCalendarRouteImport } from './routes/dashboard/my-calendar'
 import { Route as DashboardPayrollRouteImport } from './routes/dashboard/payroll'
@@ -38,6 +40,7 @@ import { Route as ApiDocsDocumentIdRouteImport } from './routes/api/docs.$docume
 import { Route as ApiInvitationsAcceptRouteImport } from './routes/api/invitations/accept'
 import { Route as ApiMyDocsDocumentIdRouteImport } from './routes/api/my-docs.$documentId'
 import { Route as ApiPeoplePersonIdRouteImport } from './routes/api/people/$personId'
+import { Route as DashboardCalendarLeavesRouteImport } from './routes/dashboard/calendar.leaves'
 import { Route as DashboardDocsIndexRouteImport } from './routes/dashboard/docs/index'
 import { Route as DashboardDocsDocumentIdRouteImport } from './routes/dashboard/docs/$documentId'
 import { Route as DashboardHandbookDocumentIdRouteImport } from './routes/dashboard/handbook.$documentId'
@@ -149,6 +152,16 @@ const DashboardAssistantRoute = DashboardAssistantRouteImport.update({
   path: '/dashboard/assistant',
   getParentRoute: () => rootRouteImport,
 } as any)
+const DashboardCalendarRoute = DashboardCalendarRouteImport.update({
+  id: '/dashboard/calendar',
+  path: '/dashboard/calendar',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DashboardFinanceRoute = DashboardFinanceRouteImport.update({
+  id: '/dashboard/finance',
+  path: '/dashboard/finance',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const DashboardMeRoute = DashboardMeRouteImport.update({
   id: '/dashboard/me',
   path: '/dashboard/me',
@@ -203,6 +216,11 @@ const ApiPeoplePersonIdRoute = ApiPeoplePersonIdRouteImport.update({
   id: '/$personId',
   path: '/$personId',
   getParentRoute: () => ApiPeopleRoute,
+} as any)
+const DashboardCalendarLeavesRoute = DashboardCalendarLeavesRouteImport.update({
+  id: '/leaves',
+  path: '/leaves',
+  getParentRoute: () => DashboardCalendarRoute,
 } as any)
 const DashboardDocsIndexRoute = DashboardDocsIndexRouteImport.update({
   id: '/dashboard/docs/',
@@ -336,6 +354,8 @@ export interface FileRoutesByFullPath {
   '/api/workspace': typeof ApiWorkspaceRoute
   '/dashboard/agent': typeof DashboardAgentRoute
   '/dashboard/assistant': typeof DashboardAssistantRoute
+  '/dashboard/calendar': typeof DashboardCalendarRouteWithChildren
+  '/dashboard/finance': typeof DashboardFinanceRoute
   '/dashboard/me': typeof DashboardMeRoute
   '/dashboard/my-calendar': typeof DashboardMyCalendarRoute
   '/dashboard/payroll': typeof DashboardPayrollRoute
@@ -348,6 +368,7 @@ export interface FileRoutesByFullPath {
   '/api/invitations/accept': typeof ApiInvitationsAcceptRoute
   '/api/my-docs/$documentId': typeof ApiMyDocsDocumentIdRoute
   '/api/people/$personId': typeof ApiPeoplePersonIdRouteWithChildren
+  '/dashboard/calendar/leaves': typeof DashboardCalendarLeavesRoute
   '/dashboard/docs/$documentId': typeof DashboardDocsDocumentIdRoute
   '/dashboard/handbook/$documentId': typeof DashboardHandbookDocumentIdRoute
   '/dashboard/people/$personId': typeof DashboardPeoplePersonIdRouteWithChildren
@@ -387,6 +408,8 @@ export interface FileRoutesByTo {
   '/api/workspace': typeof ApiWorkspaceRoute
   '/dashboard/agent': typeof DashboardAgentRoute
   '/dashboard/assistant': typeof DashboardAssistantRoute
+  '/dashboard/calendar': typeof DashboardCalendarRouteWithChildren
+  '/dashboard/finance': typeof DashboardFinanceRoute
   '/dashboard/me': typeof DashboardMeRoute
   '/dashboard/my-calendar': typeof DashboardMyCalendarRoute
   '/dashboard/payroll': typeof DashboardPayrollRoute
@@ -399,6 +422,7 @@ export interface FileRoutesByTo {
   '/api/invitations/accept': typeof ApiInvitationsAcceptRoute
   '/api/my-docs/$documentId': typeof ApiMyDocsDocumentIdRoute
   '/api/people/$personId': typeof ApiPeoplePersonIdRouteWithChildren
+  '/dashboard/calendar/leaves': typeof DashboardCalendarLeavesRoute
   '/dashboard/docs/$documentId': typeof DashboardDocsDocumentIdRoute
   '/dashboard/handbook/$documentId': typeof DashboardHandbookDocumentIdRoute
   '/dashboard/people/new': typeof DashboardPeopleNewRoute
@@ -438,6 +462,8 @@ export interface FileRoutesById {
   '/api/workspace': typeof ApiWorkspaceRoute
   '/dashboard/agent': typeof DashboardAgentRoute
   '/dashboard/assistant': typeof DashboardAssistantRoute
+  '/dashboard/calendar': typeof DashboardCalendarRouteWithChildren
+  '/dashboard/finance': typeof DashboardFinanceRoute
   '/dashboard/me': typeof DashboardMeRoute
   '/dashboard/my-calendar': typeof DashboardMyCalendarRoute
   '/dashboard/payroll': typeof DashboardPayrollRoute
@@ -450,6 +476,7 @@ export interface FileRoutesById {
   '/api/invitations/accept': typeof ApiInvitationsAcceptRoute
   '/api/my-docs/$documentId': typeof ApiMyDocsDocumentIdRoute
   '/api/people/$personId': typeof ApiPeoplePersonIdRouteWithChildren
+  '/dashboard/calendar/leaves': typeof DashboardCalendarLeavesRoute
   '/dashboard/docs/$documentId': typeof DashboardDocsDocumentIdRoute
   '/dashboard/handbook/$documentId': typeof DashboardHandbookDocumentIdRoute
   '/dashboard/people/$personId': typeof DashboardPeoplePersonIdRouteWithChildren
@@ -491,6 +518,8 @@ export interface FileRouteTypes {
     | '/api/workspace'
     | '/dashboard/agent'
     | '/dashboard/assistant'
+    | '/dashboard/calendar'
+    | '/dashboard/finance'
     | '/dashboard/me'
     | '/dashboard/my-calendar'
     | '/dashboard/payroll'
@@ -503,6 +532,7 @@ export interface FileRouteTypes {
     | '/api/invitations/accept'
     | '/api/my-docs/$documentId'
     | '/api/people/$personId'
+    | '/dashboard/calendar/leaves'
     | '/dashboard/docs/$documentId'
     | '/dashboard/handbook/$documentId'
     | '/dashboard/people/$personId'
@@ -542,6 +572,8 @@ export interface FileRouteTypes {
     | '/api/workspace'
     | '/dashboard/agent'
     | '/dashboard/assistant'
+    | '/dashboard/calendar'
+    | '/dashboard/finance'
     | '/dashboard/me'
     | '/dashboard/my-calendar'
     | '/dashboard/payroll'
@@ -554,6 +586,7 @@ export interface FileRouteTypes {
     | '/api/invitations/accept'
     | '/api/my-docs/$documentId'
     | '/api/people/$personId'
+    | '/dashboard/calendar/leaves'
     | '/dashboard/docs/$documentId'
     | '/dashboard/handbook/$documentId'
     | '/dashboard/people/new'
@@ -592,6 +625,8 @@ export interface FileRouteTypes {
     | '/api/workspace'
     | '/dashboard/agent'
     | '/dashboard/assistant'
+    | '/dashboard/calendar'
+    | '/dashboard/finance'
     | '/dashboard/me'
     | '/dashboard/my-calendar'
     | '/dashboard/payroll'
@@ -604,6 +639,7 @@ export interface FileRouteTypes {
     | '/api/invitations/accept'
     | '/api/my-docs/$documentId'
     | '/api/people/$personId'
+    | '/dashboard/calendar/leaves'
     | '/dashboard/docs/$documentId'
     | '/dashboard/handbook/$documentId'
     | '/dashboard/people/$personId'
@@ -644,6 +680,8 @@ export interface RootRouteChildren {
   ApiWorkspaceRoute: typeof ApiWorkspaceRoute
   DashboardAgentRoute: typeof DashboardAgentRoute
   DashboardAssistantRoute: typeof DashboardAssistantRoute
+  DashboardCalendarRoute: typeof DashboardCalendarRouteWithChildren
+  DashboardFinanceRoute: typeof DashboardFinanceRoute
   DashboardMeRoute: typeof DashboardMeRoute
   DashboardMyCalendarRoute: typeof DashboardMyCalendarRoute
   DashboardPayrollRoute: typeof DashboardPayrollRoute
@@ -792,6 +830,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DashboardAssistantRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/dashboard/calendar': {
+      id: '/dashboard/calendar'
+      path: '/dashboard/calendar'
+      fullPath: '/dashboard/calendar'
+      preLoaderRoute: typeof DashboardCalendarRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/dashboard/finance': {
+      id: '/dashboard/finance'
+      path: '/dashboard/finance'
+      fullPath: '/dashboard/finance'
+      preLoaderRoute: typeof DashboardFinanceRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/dashboard/me': {
       id: '/dashboard/me'
       path: '/dashboard/me'
@@ -868,6 +920,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/api/people/$personId'
       preLoaderRoute: typeof ApiPeoplePersonIdRouteImport
       parentRoute: typeof ApiPeopleRoute
+    }
+    '/dashboard/calendar/leaves': {
+      id: '/dashboard/calendar/leaves'
+      path: '/leaves'
+      fullPath: '/dashboard/calendar/leaves'
+      preLoaderRoute: typeof DashboardCalendarLeavesRouteImport
+      parentRoute: typeof DashboardCalendarRoute
     }
     '/dashboard/docs/': {
       id: '/dashboard/docs/'
@@ -1066,6 +1125,17 @@ const ApiPeopleRouteWithChildren = ApiPeopleRoute._addFileChildren(
   ApiPeopleRouteChildren,
 )
 
+interface DashboardCalendarRouteChildren {
+  DashboardCalendarLeavesRoute: typeof DashboardCalendarLeavesRoute
+}
+
+const DashboardCalendarRouteChildren: DashboardCalendarRouteChildren = {
+  DashboardCalendarLeavesRoute: DashboardCalendarLeavesRoute,
+}
+
+const DashboardCalendarRouteWithChildren =
+  DashboardCalendarRoute._addFileChildren(DashboardCalendarRouteChildren)
+
 interface DashboardTimeOffRouteChildren {
   DashboardTimeOffLeavesRoute: typeof DashboardTimeOffLeavesRoute
 }
@@ -1118,6 +1188,8 @@ const rootRouteChildren: RootRouteChildren = {
   ApiWorkspaceRoute: ApiWorkspaceRoute,
   DashboardAgentRoute: DashboardAgentRoute,
   DashboardAssistantRoute: DashboardAssistantRoute,
+  DashboardCalendarRoute: DashboardCalendarRouteWithChildren,
+  DashboardFinanceRoute: DashboardFinanceRoute,
   DashboardMeRoute: DashboardMeRoute,
   DashboardMyCalendarRoute: DashboardMyCalendarRoute,
   DashboardPayrollRoute: DashboardPayrollRoute,

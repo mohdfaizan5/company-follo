@@ -43,11 +43,11 @@ export function DashboardPage({
     return (
       <main className="min-h-svh">
         <div
-          className={`${wide ? 'max-w-7xl' : 'max-w-5xl'} mx-auto px-4 py-5 sm:px-8 sm:py-8`}
+          className={`${wide ? 'max-w-7xl' : 'max-w-5xl'} mx-auto px-3 py-5 sm:px-8 sm:py-8`}
         >
           {showHeading && (
             <div className="mb-4">
-              <h1 className="text-2xl font-semibold tracking-[-0.04em]">
+              <h1 className="text-base font-semibold leading-none tracking-[-0.045em]">
                 {title}
               </h1>
               {/* {description ? (
@@ -84,7 +84,7 @@ export function DashboardPage({
         {showHeading && (
           <div className="mb-4 flex flex-wrap items-start justify-between gap-3 sm:gap-4">
             <div className="min-w-0">
-              <h1 className="text-2xl font-semibold tracking-[-0.04em]">
+              <h1 className="text-base font-semibold leading-none tracking-[-0.045em]">
                 {title}
               </h1>
               {/* {description ? (
@@ -94,7 +94,7 @@ export function DashboardPage({
               ) : null} */}
             </div>
             {actions ? (
-              <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+              <div className="flex max-w-full shrink-0 flex-wrap items-center justify-end gap-2">
                 {actions}
               </div>
             ) : null}

@@ -40,7 +40,7 @@ const navigation = [
   },
   { to: '/dashboard/people', label: 'People', icon: Users, resource: 'people' },
   {
-    to: '/dashboard/time-off',
+    to: '/dashboard/calendar',
     label: 'Calendar',
     icon: CalendarDays,
     resource: 'calendar',
@@ -53,7 +53,7 @@ const navigation = [
     resource: 'agent',
   },
   {
-    to: '/dashboard/payroll',
+    to: '/dashboard/finance',
     label: 'Finance',
     icon: Building2,
     resource: 'payroll',
@@ -185,7 +185,7 @@ function MobileTabBar() {
           workspace.permissions[resource].read &&
           !(resource === 'overview' && workspace.role === 'employee'),
       )
-      .map(({ to, label, icon }) => ({ to: to as string, label, icon })),
+      .map(({ to, label, icon }) => ({ to, label, icon })),
     ...(workspace.permissions.calendar.read
       ? []
       : [

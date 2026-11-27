@@ -10,7 +10,8 @@ import { personName } from '#/lib/people-client'
 import type { Person } from '#/lib/people-client'
 import { cn } from '#/lib/utils'
 
-const ZOOM_STEPS = [0.5, 0.65, 0.8, 1, 1.15]
+const ZOOM_STEPS = [0.5, 0.65, 0.7, 0.8, 1, 1.15]
+const DEFAULT_ZOOM_INDEX = 2
 
 /** Dot colour and label for where someone is today. */
 export const presence = {
@@ -29,7 +30,7 @@ export function initialsOf(name: string) {
 }
 
 export function ReportingTree({ people }: { people: Person[] }) {
-  const [zoom, setZoom] = useState(3)
+  const [zoom, setZoom] = useState(DEFAULT_ZOOM_INDEX)
   const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set())
   const { roots, reportsOf } = useMemo(() => {
     const known = new Set(people.map((person) => person.employment_id))
@@ -82,7 +83,7 @@ export function ReportingTree({ people }: { people: Person[] }) {
         <span className="rounded-md bg-background/80 px-2 py-1 text-xs tabular-nums text-muted-foreground backdrop-blur">{Math.round(scale * 100)}%</span>
         <Group aria-label="Zoom">
           <Button size="icon-sm" variant="outline" aria-label="Zoom out" disabled={zoom === 0} onClick={() => setZoom(zoom - 1)}><Minus /></Button>
-          <Button size="icon-sm" variant="outline" aria-label="Reset zoom" onClick={() => { setZoom(3); setCollapsed(new Set()) }}><Maximize2 /></Button>
+          <Button size="icon-sm" variant="outline" aria-label="Reset zoom" onClick={() => { setZoom(DEFAULT_ZOOM_INDEX); setCollapsed(new Set()) }}><Maximize2 /></Button>
           <Button size="icon-sm" variant="outline" aria-label="Zoom in" disabled={zoom === ZOOM_STEPS.length - 1} onClick={() => setZoom(zoom + 1)}><Plus /></Button>
         </Group>
       </div>
@@ -98,10 +99,10 @@ function PersonNode({ person, reportCount, open, onToggle }: { person: Person; r
       <Link
         to="/dashboard/people/$personId"
         params={{ personId: person.id }}
-        className="group flex w-40 flex-col items-center rounded-2xl border bg-card px-3 pt-4 pb-3 text-center no-underline shadow-xs/5 transition-colors hover:border-primary/40 hover:bg-accent/40"
+        className="group flex w-36 flex-col items-center rounded-xl border bg-card px-2.5 pt-3 pb-2.5 text-center no-underline shadow-xs/5 transition-colors hover:border-primary/40 hover:bg-accent/40"
       >
         <span className="relative">
-          <Avatar className="size-12 ring-2 ring-background">
+          <Avatar className="size-10 ring-2 ring-background">
             {person.avatar_url && <AvatarImage src={person.avatar_url} alt="" />}
             <AvatarFallback className="text-sm">{initialsOf(name)}</AvatarFallback>
           </Avatar>
@@ -110,7 +111,7 @@ function PersonNode({ person, reportCount, open, onToggle }: { person: Person; r
             <TooltipPopup>{status.label}</TooltipPopup>
           </Tooltip>
         </span>
-        <span className="mt-2.5 w-full truncate text-sm font-medium">{name}</span>
+        <span className="mt-2 w-full truncate text-sm font-medium">{name}</span>
         <span className="w-full truncate text-xs text-muted-foreground">{person.title}</span>
         {person.department && <span className="mt-2 rounded-full bg-muted px-2 py-0.5 text-[11px] text-muted-foreground">{person.department}</span>}
       </Link>

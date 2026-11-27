@@ -1,11 +1,13 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { apiJson, requireCompanyAccess, validDate, validUuid } from '#/lib/server-workspace'
-import { createLeave } from '#/lib/leave-request'
+import { changeLeave, createLeave } from '#/lib/leave-request'
+import type { LeaveChange } from '#/lib/leave-request'
 import { leaveBalance } from '#/lib/leave-balance'
 
 type Category = 'paid' | 'unpaid' | 'wfh'
 type PolicyInput = { name: string; category: Category; annualAllowance: number; accrues: boolean; carryForwardLimit: number; allowHalfDays: boolean }
 type Action =
+  | LeaveChange
   | { action: 'holiday'; name: string; date: string; kind?: string }
   | { action: 'updateHoliday'; holidayId: string; name: string; date: string; kind?: string }
   | { action: 'removeHoliday'; holidayId: string }
@@ -59,8 +61,8 @@ export const Route = createFileRoute('/api/time-off')({
       if ('error' in scope) return scope.error
       const companyId = scope.company.company_id
       const body = await request.json().catch(() => null) as Action | null
-      if (!body || !('action' in body)) return apiJson({ error: 'Invalid request.' }, 400)
-      const actions: string[] = ['holiday', 'updateHoliday', 'removeHoliday', 'policy', 'updatePolicy', 'removePolicy', 'request', 'recordLeave', 'cancel', 'review']
+      if (!body || typeof body !== 'object' || !('action' in body)) return apiJson({ error: 'Invalid request.' }, 400)
+      const actions: string[] = ['holiday', 'updateHoliday', 'removeHoliday', 'policy', 'updatePolicy', 'removePolicy', 'request', 'recordLeave', 'updateLeave', 'removeLeaveDay', 'cancel', 'review']
       if (!actions.includes(body.action)) return apiJson({ error: 'Unknown action.' }, 400)
 
       if (body.action === 'holiday' || body.action === 'updateHoliday') {
@@ -70,16 +72,26 @@ export const Route = createFileRoute('/api/time-off')({
         try {
           if (body.action === 'holiday') {
             const [holiday] = await scope.sql`INSERT INTO holidays (company_id, name, kind, holiday_date) VALUES (${companyId}, ${name}, ${kind}, ${body.date}::date) RETURNING id`
+            await scope.sql`INSERT INTO audit_log (organization_id, actor_membership_id, entity_type, entity_id, action, metadata)
+              VALUES (${scope.company.organization_id}, ${scope.company.membership_id}, 'holiday', ${holiday.id}::uuid, 'created', ${JSON.stringify({ name, kind, date: body.date })}::jsonb)`
             return apiJson({ id: holiday.id }, 201)
           }
           if (!validUuid(body.holidayId)) return apiJson({ error: 'Holiday not found.' }, 404)
           const updated = (await scope.sql`UPDATE holidays SET name = ${name}, kind = ${kind}, holiday_date = ${body.date}::date WHERE id = ${body.holidayId}::uuid AND company_id = ${companyId} RETURNING id`).at(0)
+          if (updated) {
+            await scope.sql`INSERT INTO audit_log (organization_id, actor_membership_id, entity_type, entity_id, action, metadata)
+              VALUES (${scope.company.organization_id}, ${scope.company.membership_id}, 'holiday', ${updated.id}::uuid, 'updated', ${JSON.stringify({ name, kind, date: body.date })}::jsonb)`
+          }
           return updated ? apiJson({ ok: true }) : apiJson({ error: 'Holiday not found.' }, 404)
         } catch (error) { if (isUnique(error)) return apiJson({ error: 'A holiday already exists on that date.' }, 409); throw error }
       }
       if (body.action === 'removeHoliday') {
         if (!validUuid(body.holidayId)) return apiJson({ error: 'Holiday not found.' }, 404)
-        const removed = (await scope.sql`DELETE FROM holidays WHERE id = ${body.holidayId}::uuid AND company_id = ${companyId} RETURNING id`).at(0)
+        const removed = (await scope.sql`DELETE FROM holidays WHERE id = ${body.holidayId}::uuid AND company_id = ${companyId} RETURNING id, name, kind, holiday_date::text AS date`).at(0)
+        if (removed) {
+          await scope.sql`INSERT INTO audit_log (organization_id, actor_membership_id, entity_type, entity_id, action, metadata)
+            VALUES (${scope.company.organization_id}, ${scope.company.membership_id}, 'holiday', ${removed.id}::uuid, 'deleted', ${JSON.stringify({ name: removed.name, kind: removed.kind, date: removed.date })}::jsonb)`
+        }
         return removed ? apiJson({ ok: true }) : apiJson({ error: 'Holiday not found.' }, 404)
       }
       if (body.action === 'policy' || body.action === 'updatePolicy') {
@@ -107,6 +119,9 @@ export const Route = createFileRoute('/api/time-off')({
       }
       if (body.action === 'request' || body.action === 'recordLeave') {
         return createLeave(scope.sql, companyId, String(scope.company.membership_id), body, body.action === 'recordLeave')
+      }
+      if (body.action === 'updateLeave' || body.action === 'removeLeaveDay') {
+        return changeLeave(scope.sql, companyId, body)
       }
       if (body.action === 'cancel') {
         if (!validUuid(body.requestId)) return apiJson({ error: 'Request not found.' }, 404)

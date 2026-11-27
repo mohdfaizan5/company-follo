@@ -55,11 +55,8 @@ export function CompanySwitcher({
                 <Building2 className="size-4" />
               )}
             </span>
-            <span className="grid min-w-0 flex-1 text-left text-sm leading-tight">
-              <span className="truncate font-medium">CompanyFollo</span>
-              <span className="truncate text-xs text-sidebar-foreground/65">
-                Unlocked by {companyName}
-              </span>
+            <span className="min-w-0 flex-1 truncate text-left text-sm font-medium leading-tight">
+              {companyName}
             </span>
             <ChevronsUpDown className="ml-auto size-4" />
           </MenuTrigger>

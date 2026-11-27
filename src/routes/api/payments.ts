@@ -29,7 +29,7 @@ export const Route = createFileRoute('/api/payments')({
           ? Math.min(50, Math.max(1, requestedPageSize))
           : 10
         const offset = (page - 1) * pageSize
-        const [payments, count] = await Promise.all([
+        const [payments, count, monthlyTotals] = await Promise.all([
           sql`
           SELECT pay.id, pay.employment_id, pay.amount, pay.currency, pay.status, pay.paid_on::text AS paid_on, pay.notes, pay.created_at,
                  pay.type, pay.region, pay.period_start::text AS period_start, pay.period_end::text AS period_end, p.avatar_url,
@@ -42,12 +42,21 @@ export const Route = createFileRoute('/api/payments')({
           LIMIT ${pageSize} OFFSET ${offset}
         `,
           sql`SELECT COUNT(*)::int AS count FROM payments pay JOIN employments e ON e.id = pay.employment_id JOIN people p ON p.id = e.person_id WHERE e.company_id = ${scope.company.company_id} AND (${personId}::uuid IS NULL OR p.id = ${personId}::uuid)`,
+          sql`
+            SELECT to_char(date_trunc('month', pay.paid_on), 'YYYY-MM') AS month,
+                   pay.currency, SUM(pay.amount)::text AS amount
+            FROM payments pay JOIN employments e ON e.id = pay.employment_id JOIN people p ON p.id = e.person_id
+            WHERE e.company_id = ${scope.company.company_id} AND pay.status = 'paid'
+              AND (${personId}::uuid IS NULL OR p.id = ${personId}::uuid)
+            GROUP BY month, pay.currency ORDER BY month
+          `,
         ])
         return json({
           payments,
           page,
           pageSize,
           total: Number(count.at(0)?.count ?? 0),
+          monthlyTotals,
         })
       },
       POST: async ({ request }) => {

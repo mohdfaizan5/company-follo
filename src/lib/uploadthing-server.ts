@@ -1,6 +1,7 @@
 import { createUploadthing, UploadThingError } from 'uploadthing/server'
 import type { FileRouter } from 'uploadthing/server'
 import { z } from 'zod'
+import { getClient } from '#/db'
 import { requireCompanyAccess, requireHrWorkspace, validUuid } from '#/lib/server-workspace'
 
 const f = createUploadthing()
@@ -27,7 +28,6 @@ export const uploadRouter = {
       return { companyId: String(scope.company.company_id) }
     })
     .onUploadComplete(async ({ file, metadata }) => {
-      const { getClient } = await import('#/db')
       const sql = await getClient()
       if (!sql) throw new UploadThingError('Database unavailable')
       await sql`UPDATE companies SET logo_file_key = ${file.key}, logo_url = ${file.ufsUrl}, updated_at = now() WHERE id = ${metadata.companyId}::uuid`
@@ -37,7 +37,6 @@ export const uploadRouter = {
     .input(z.object({ personId: z.uuid() }))
     .middleware(async ({ req, input }) => personScope(req, input.personId))
     .onUploadComplete(async ({ file, metadata }) => {
-      const { getClient } = await import('#/db')
       const sql = await getClient()
       if (!sql) throw new UploadThingError('Database unavailable')
       await sql`UPDATE people SET avatar_file_key = ${file.key}, avatar_url = ${file.ufsUrl}, updated_at = now() WHERE id = ${metadata.personId}::uuid AND organization_id = ${metadata.organizationId}::uuid`
@@ -47,7 +46,6 @@ export const uploadRouter = {
     .input(z.object({ personId: z.uuid(), displayName: z.string().trim().min(1).max(120), kind: z.enum(['offer_letter', 'employment_document', 'identity', 'other']) }))
     .middleware(async ({ req, input }) => ({ ...await personScope(req, input.personId), displayName: input.displayName, kind: input.kind }))
     .onUploadComplete(async ({ file, metadata }) => {
-      const { getClient } = await import('#/db')
       const sql = await getClient()
       if (!sql) throw new UploadThingError('Database unavailable')
       await sql`

@@ -38,14 +38,6 @@ import {
 import { appToast } from '#/lib/toast'
 import { Avatar, AvatarFallback, AvatarImage } from '#/components/ui/avatar'
 import { Badge } from '#/components/ui/badge'
-import {
-  Breadcrumb,
-  BreadcrumbItem,
-  BreadcrumbLink,
-  BreadcrumbList,
-  BreadcrumbPage,
-  BreadcrumbSeparator,
-} from '#/components/ui/breadcrumb'
 import { Button } from '#/components/ui/button'
 import { Card } from '#/components/ui/card'
 import {
@@ -75,7 +67,7 @@ import type { Invitation, PersonProfile as Profile } from '#/lib/people-client'
 import { useWorkspace, workspaceQueryOptions } from '#/lib/workspace-client'
 import { cn } from '#/lib/utils'
 import { TimeOffCalendar } from '#/components/time-off-calendar'
-import { timeOffQueryOptions } from './time-off'
+import { timeOffQueryOptions } from './calendar'
 
 export const Route = createFileRoute('/dashboard/people/$personId')({
   loader: async ({ context, params }) => {
@@ -202,6 +194,7 @@ function ProfileContent({
   const canEdit = canWritePeople && !former
   const canManage = canWritePeople && workspace.data?.role !== 'employee'
   const canInvite = canEdit && workspace.data?.role !== 'employee'
+  const showInvite = canInvite && invitation !== 'accepted'
   const avatar = (
     <Avatar className="size-20 sm:size-24">
       {person.avatar_url && <AvatarImage src={person.avatar_url} alt={name} />}
@@ -212,31 +205,10 @@ function ProfileContent({
   )
 
   return (
-    <div className="mx-auto flex w-full max-w-6xl flex-col gap-8">
-      {/* ── Top bar: breadcrumb on the left, Invite / Edit details / more menu on the right ── */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <Breadcrumb>
-          <BreadcrumbList>
-            <BreadcrumbItem>
-              <BreadcrumbLink
-                className="inline-flex items-center gap-1.5"
-                render={<Link to="/dashboard/people" />}
-              >
-                <Users className="size-4" aria-hidden="true" />
-                People
-              </BreadcrumbLink>
-            </BreadcrumbItem>
-            <BreadcrumbSeparator />
-            <BreadcrumbItem>
-              <BreadcrumbPage className="max-w-48 truncate sm:max-w-80">
-                {name}
-              </BreadcrumbPage>
-            </BreadcrumbItem>
-          </BreadcrumbList>
-        </Breadcrumb>
-        <div className="flex items-center gap-2">
-          {canInvite && (
+    <div className="mx-auto flex w-full max-w-6xl flex-col gap-6">
+      {/* {showInvite && (
             <Button
+              className="hidden sm:inline-flex"
               variant="outline"
               disabled={!person.personal_email}
               onClick={() => setInviteOpen(true)}
@@ -244,10 +216,28 @@ function ProfileContent({
               <Send data-icon="inline-start" />
               Invite
             </Button>
+          )} */}
+      {/* <Menu>
+        <MenuTrigger
+          render={
+            <Button variant="outline" size="icon" aria-label="More actions" />
+          }
+        >
+          <Ellipsis />
+        </MenuTrigger>
+        <MenuPopup align="end">
+          {showInvite && (
+            <MenuItem
+              className="sm:hidden"
+              disabled={!person.personal_email}
+              onClick={() => setInviteOpen(true)}
+            >
+              <Send />
+              Invite
+            </MenuItem>
           )}
           {canEdit && (
-            <Button
-              variant="outline"
+            <MenuItem
               render={
                 <Link
                   to="/dashboard/people/$personId/edit"
@@ -255,74 +245,52 @@ function ProfileContent({
                 />
               }
             >
-              <Pencil data-icon="inline-start" />
+              <Pencil />
               Edit details
-            </Button>
+            </MenuItem>
           )}
-          <Menu>
-            <MenuTrigger
-              render={
-                <Button
-                  variant="outline"
-                  size="icon"
-                  aria-label="More actions"
-                />
-              }
-            >
-              <Ellipsis />
-            </MenuTrigger>
-            <MenuPopup align="end">
-              <MenuItem
-                onClick={() => {
-                  void navigator.clipboard
-                    .writeText(window.location.href)
-                    .then(() => appToast.info('Profile link copied'))
-                    .catch((error) =>
-                      appToast.error(
-                        'Link not copied',
-                        error,
-                        'Could not copy the profile link.',
-                      ),
-                    )
-                }}
-              >
-                Copy profile link
-              </MenuItem>
-              <MenuItem render={<Link to="/dashboard/people" />}>
-                <Network />
-                Open reporting tree
-              </MenuItem>
-              {canManage && !former && (
-                <MenuItem
-                  variant="destructive"
-                  onClick={() => setLeaving(true)}
-                >
-                  <UserMinus />
-                  Let go…
-                </MenuItem>
-              )}
-              {canManage && former && (
-                <MenuItem onClick={() => rehire.mutate()}>
-                  <RotateCcw />
-                  Rehire
-                </MenuItem>
-              )}
-              {canManage && former && workspace.data?.role === 'owner' && (
-                <MenuItem
-                  variant="destructive"
-                  onClick={() => setDeleting(true)}
-                >
-                  <Trash2 />
-                  Delete permanently…
-                </MenuItem>
-              )}
-            </MenuPopup>
-          </Menu>
-        </div>
-      </div>
-
+          <MenuItem
+            onClick={() => {
+              void navigator.clipboard
+                .writeText(window.location.href)
+                .then(() => appToast.info('Profile link copied'))
+                .catch((error) =>
+                  appToast.error(
+                    'Link not copied',
+                    error,
+                    'Could not copy the profile link.',
+                  ),
+                )
+            }}
+          >
+            Copy profile link
+          </MenuItem>
+          <MenuItem render={<Link to="/dashboard/people" />}>
+            <Network />
+            Open reporting tree
+          </MenuItem>
+          {canManage && !former && (
+            <MenuItem variant="destructive" onClick={() => setLeaving(true)}>
+              <UserMinus />
+              Let go…
+            </MenuItem>
+          )}
+          {canManage && former && (
+            <MenuItem onClick={() => rehire.mutate()}>
+              <RotateCcw />
+              Rehire
+            </MenuItem>
+          )}
+          {canManage && former && workspace.data?.role === 'owner' && (
+            <MenuItem variant="destructive" onClick={() => setDeleting(true)}>
+              <Trash2 />
+              Delete permanently…
+            </MenuItem>
+          )}
+        </MenuPopup>
+      </Menu> */}
       {/* ── Header: photo (click to change), name, role · company, joined + invitation badges ── */}
-      <header className="flex flex-wrap items-center gap-5">
+      <header className="flex items-start gap-4 sm:gap-5">
         {canEdit ? (
           <EmployeePhotoUpload personId={person.id} enabled={uploadsEnabled}>
             {avatar}
@@ -330,37 +298,129 @@ function ProfileContent({
         ) : (
           avatar
         )}
-        <div className="flex min-w-0 flex-1 flex-col gap-3">
-          <div className="flex flex-col gap-1">
-            <h1 className="font-heading text-3xl font-bold tracking-tight text-balance">
-              {person.nickname || name}
-            </h1>
-            {person.nickname && (
-              <p className="text-sm text-muted-foreground">{name}</p>
-            )}
-            <p className="text-muted-foreground">
-              {person.title} · {person.company_name}
-            </p>
+        <div className="flex min-w-0 flex-1 items-start justify-between gap-3">
+          <div className="flex min-w-0 flex-col gap-2">
+            <div className="flex min-w-0 flex-col gap-0.5">
+              <h1 className="truncate font-heading text-xl font-semibold tracking-tight text-balance sm:text-2xl">
+                {person.nickname || name}
+              </h1>
+              {person.nickname && (
+                <p className="truncate text-xs text-muted-foreground">{name}</p>
+              )}
+              <p className="truncate text-sm text-muted-foreground">
+                {person.title} · {person.company_name}
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <Badge variant="outline" size="sm">
+                <CalendarDays aria-hidden="true" />
+                Joined {formatDate(person.start_date)}
+              </Badge>
+              {former && person.end_date ? (
+                <Badge variant="error" size="sm">
+                  <UserMinus aria-hidden="true" />
+                  Left {formatDate(person.end_date)}
+                </Badge>
+              ) : (
+                <Badge
+                  variant={invitation === 'accepted' ? 'success' : 'outline'}
+                  size="sm"
+                >
+                  <Mail aria-hidden="true" />
+                  {invitationLabel[invitation]}
+                </Badge>
+              )}
+            </div>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <Badge variant="outline" size="lg">
-              <CalendarDays aria-hidden="true" />
-              Joined {formatDate(person.start_date)}
-            </Badge>
-            {former && person.end_date ? (
-              <Badge variant="error" size="lg">
-                <UserMinus aria-hidden="true" />
-                Left {formatDate(person.end_date)}
-              </Badge>
-            ) : (
-              <Badge
-                variant={invitation === 'accepted' ? 'success' : 'outline'}
-                size="lg"
+          <div className="flex shrink-0 items-center gap-2">
+            {showInvite && (
+              <Button
+                className="hidden sm:inline-flex"
+                variant="outline"
+                size="sm"
+                disabled={!person.personal_email}
+                onClick={() => setInviteOpen(true)}
               >
-                <Mail aria-hidden="true" />
-                {invitationLabel[invitation]}
-              </Badge>
+                <Send data-icon="inline-start" />
+                Invite
+              </Button>
             )}
+            <Menu>
+              <MenuTrigger
+                render={
+                  <Button
+                    variant="outline"
+                    size="icon-sm"
+                    aria-label="More actions"
+                  />
+                }
+              >
+                <Ellipsis />
+              </MenuTrigger>
+              <MenuPopup align="end">
+                {showInvite && (
+                  <MenuItem
+                    className="sm:hidden"
+                    disabled={!person.personal_email}
+                    onClick={() => setInviteOpen(true)}
+                  >
+                    <Send /> Invite
+                  </MenuItem>
+                )}
+                {canEdit && (
+                  <MenuItem
+                    render={
+                      <Link
+                        to="/dashboard/people/$personId/edit"
+                        params={{ personId: person.id }}
+                      />
+                    }
+                  >
+                    <Pencil /> Edit details
+                  </MenuItem>
+                )}
+                <MenuItem
+                  onClick={() => {
+                    void navigator.clipboard
+                      .writeText(window.location.href)
+                      .then(() => appToast.info('Profile link copied'))
+                      .catch((error) =>
+                        appToast.error(
+                          'Link not copied',
+                          error,
+                          'Could not copy the profile link.',
+                        ),
+                      )
+                  }}
+                >
+                  Copy profile link
+                </MenuItem>
+                <MenuItem render={<Link to="/dashboard/people" />}>
+                  <Network /> Open reporting tree
+                </MenuItem>
+                {canManage && !former && (
+                  <MenuItem
+                    variant="destructive"
+                    onClick={() => setLeaving(true)}
+                  >
+                    <UserMinus /> Let go…
+                  </MenuItem>
+                )}
+                {canManage && former && (
+                  <MenuItem onClick={() => rehire.mutate()}>
+                    <RotateCcw /> Rehire
+                  </MenuItem>
+                )}
+                {canManage && former && workspace.data?.role === 'owner' && (
+                  <MenuItem
+                    variant="destructive"
+                    onClick={() => setDeleting(true)}
+                  >
+                    <Trash2 /> Delete permanently…
+                  </MenuItem>
+                )}
+              </MenuPopup>
+            </Menu>
           </div>
         </div>
       </header>
@@ -539,7 +599,7 @@ function ProfileContent({
                               className="text-muted-foreground"
                               render={
                                 <Link
-                                  to="/dashboard/payroll"
+                                  to="/dashboard/finance"
                                   search={{
                                     view: 'payments',
                                     person: person.id,
@@ -554,7 +614,7 @@ function ProfileContent({
                               variant="outline"
                               render={
                                 <Link
-                                  to="/dashboard/payroll"
+                                  to="/dashboard/finance"
                                   search={{
                                     view: 'payments',
                                     person: person.id,
@@ -601,7 +661,7 @@ function ProfileContent({
                               className="text-muted-foreground"
                               render={
                                 <Link
-                                  to="/dashboard/payroll"
+                                  to="/dashboard/finance"
                                   search={{
                                     view: 'expenses',
                                     person: person.id,
@@ -708,7 +768,7 @@ function ProfileContent({
             </div>
 
             {/* ── Details sidebar: work / personal / access ── */}
-            {section !== 'calendar' && (
+            {section === 'overview' && (
               <DetailsCard
                 person={person}
                 manager={manager}
@@ -1364,49 +1424,36 @@ function PersonCalendar({ person }: { person: Profile['person'] }) {
     .filter((item) => item.policy_category === 'wfh')
     .reduce((sum, item) => sum + Number(item.duration_days), 0)
   return (
-    <section className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-center justify-between gap-3 px-1">
-        <div>
-          <h2 className="font-heading text-base font-semibold">
-            {person.nickname || person.first_name}&apos;s calendar
-          </h2>
-          <p className="text-sm text-muted-foreground">
-            Leave, WFH and company holidays.
-          </p>
-        </div>
-        <Button variant="outline" render={<Link to="/dashboard/time-off" />}>
-          Open company calendar
-        </Button>
-      </div>
+    <section className="grid min-w-0 gap-4 lg:grid-cols-[minmax(0,1fr)_10rem]">
       <TimeOffCalendar
         holidays={data.holidays}
         requests={data.requests}
         today={data.today}
         workingDays={data.workingDays}
         selectedEmploymentId={person.employment_id}
-        onLeaveClick={() => void navigate({ to: '/dashboard/time-off/leaves' })}
+        onLeaveClick={() => void navigate({ to: '/dashboard/calendar/leaves' })}
       />
-      <div className="grid gap-3 sm:grid-cols-3">
-        <Card className="p-4">
-          <p className="text-sm text-muted-foreground">Working days</p>
-          <p className="mt-1 text-2xl font-semibold tabular-nums">
-            {workingDays}
-          </p>
-          <p className="text-xs text-muted-foreground">This month</p>
-        </Card>
-        <Card className="p-4">
-          <p className="text-sm text-muted-foreground">Approved leave</p>
-          <p className="mt-1 text-2xl font-semibold tabular-nums">
-            {leaveDays}
-          </p>
-          <p className="text-xs text-muted-foreground">This month</p>
-        </Card>
-        <Card className="p-4">
-          <p className="text-sm text-muted-foreground">WFH</p>
-          <p className="mt-1 text-2xl font-semibold tabular-nums">{wfhDays}</p>
-          <p className="text-xs text-muted-foreground">This month</p>
-        </Card>
-      </div>
+      <aside className="grid grid-cols-3 gap-2 lg:content-start lg:grid-cols-1">
+        {[
+          ['Working days', workingDays],
+          ['Approved leave', leaveDays],
+          ['WFH', wfhDays],
+        ].map(([label, value]) => (
+          <Card key={label} className="gap-0 p-3">
+            <p className="text-xs text-muted-foreground">{label}</p>
+            <p className="text-lg font-semibold tabular-nums">{value}</p>
+            <p className="text-xs text-muted-foreground">This month</p>
+          </Card>
+        ))}
+        <Button
+          size="sm"
+          variant="ghost"
+          className="col-span-3 justify-start lg:col-span-1"
+          render={<Link to="/dashboard/calendar" />}
+        >
+          Company calendar <ArrowUpRight data-icon="inline-end" />
+        </Button>
+      </aside>
     </section>
   )
 }

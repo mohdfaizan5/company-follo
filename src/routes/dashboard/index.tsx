@@ -1,50 +1,69 @@
 import { Link, Navigate, createFileRoute } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
 import {
-  ArrowRight,
+  ArrowUpRight,
   CalendarCheck,
   ChevronRight,
   CircleAlertIcon,
   CircleDollarSign,
   FileText,
+  Plus,
   Users,
 } from 'lucide-react'
 import { DashboardPage } from '#/components/dashboard-page'
 import { CardsSkeleton } from '#/components/page-skeletons'
-import { Avatar, AvatarFallback, AvatarImage } from '#/components/ui/avatar'
+import {
+  Avatar,
+  AvatarFallback,
+  AvatarGroup,
+  AvatarGroupCount,
+  AvatarImage,
+} from '#/components/ui/avatar'
+import { Card, CardPanel } from '#/components/ui/card'
 import { Button } from '#/components/ui/button'
-import { Card, CardHeader, CardPanel } from '#/components/ui/card'
 import { formatRange } from '#/components/time-off-calendar'
 import { useWorkspace, workspaceQueryOptions } from '#/lib/workspace-client'
-import { timeOffQueryOptions } from '#/routes/dashboard/time-off'
+import { timeOffQueryOptions } from '#/routes/dashboard/calendar'
+import { Frame, FrameHeader, FrameTitle } from '@/components/ui/frame'
+import { ExpensesPieChart } from '#/components/charts/expenses-pie-chart'
 import {
-  Frame,
-  FrameDescription,
-  FrameFooter,
-  FrameHeader,
-  FrameTitle,
-} from '@/components/ui/frame'
-import {
-  ChartContainer,
-  ChartTooltip,
-  ChartTooltipContent,
-  type ChartConfig,
-  // type ChartConfig,
-} from '#/components/ui/chart'
-import { useMemo } from 'react'
-import { Pie, PieChart } from 'recharts'
-import { Label } from '#/components/ui/label'
+  Table,
+  TableBody,
+  TableCaption,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table'
 
 type Overview = {
   peopleCount: number
   pendingLeaveCount: number
   paymentsThisMonthCount: number
-  recentPeople: {
+  workforce: {
+    atWork: WorkforcePerson[]
+    away: WorkforcePerson[]
+    remote: WorkforcePerson[]
+  }
+  holidays: {
     id: string
-    first_name: string
-    last_name: string | null
-    title: string
+    name: string
+    kind: string
+    date: string
   }[]
+  expenseBreakdown: {
+    label: string
+    amount: string
+    currency: 'INR' | 'USD'
+  }[]
+}
+
+type WorkforcePerson = {
+  id: string
+  first_name: string
+  last_name: string | null
+  avatar_url: string | null
+  title: string
 }
 
 export async function getOverview() {
@@ -72,40 +91,6 @@ export const Route = createFileRoute('/dashboard/')({
   component: Dashboard,
 })
 
-export const description = 'A donut chart with text'
-const chartData = [
-  { browser: 'chrome', visitors: 275, fill: 'var(--color-chrome)' },
-  { browser: 'safari', visitors: 200, fill: 'var(--color-safari)' },
-  { browser: 'firefox', visitors: 287, fill: 'var(--color-firefox)' },
-  { browser: 'edge', visitors: 173, fill: 'var(--color-edge)' },
-  { browser: 'other', visitors: 190, fill: 'var(--color-other)' },
-]
-const chartConfig = {
-  visitors: {
-    label: 'Visitors',
-  },
-  chrome: {
-    label: 'Chrome',
-    color: 'var(--chart-1)',
-  },
-  safari: {
-    label: 'Safari',
-    color: 'var(--chart-2)',
-  },
-  firefox: {
-    label: 'Firefox',
-    color: 'var(--chart-3)',
-  },
-  edge: {
-    label: 'Edge',
-    color: 'var(--chart-4)',
-  },
-  other: {
-    label: 'Other',
-    color: 'var(--chart-5)',
-  },
-} satisfies ChartConfig
-
 function Dashboard() {
   const overview = useQuery(overviewQueryOptions)
   const { data: workspace } = useWorkspace(true)
@@ -123,13 +108,11 @@ function Dashboard() {
     .sort((a, b) => a.start_date.localeCompare(b.start_date))
   const pendingCount = pending?.length ?? overview.data?.pendingLeaveCount ?? 0
   const data = overview.data
-  const totalVisitors = useMemo(() => {
-    return chartData.reduce((acc, curr) => acc + curr.visitors, 0)
-  }, [])
+  const expenseCurrency = workspace?.default_currency === 'USD' ? 'USD' : 'INR'
 
   return (
     <DashboardPage title="Overview" wide showHeading={false}>
-      <div className="mx-auto grid max-w-6xl gap-8 pb-8 pt-2 sm:pt-4">
+      <div className="mx-auto grid max-w-5xl gap-8 pb-8 pt-2 sm:pt-4">
         <header className="grid gap-2">
           <h1 className="text-base font-medium leading-none tracking-[-0.045em] ">
             Overview
@@ -138,8 +121,90 @@ function Dashboard() {
             {workspace?.company_name}
           </p> */}
         </header>
-        {can?.calendar.read && (
-          <Frame className="w-full max-w-3xl">
+        <section className="grid items-start gap-4 md:grid-cols-2 xl:grid-cols-12">
+          {can?.calendar.read && (
+            <Frame className="w-full md:col-span-2 xl:col-span-9 xl:col-start-1 xl:row-start-1">
+              <FrameHeader className="flex justify-between   gap-2 flex-row items-center text-muted-foreground! p-0 px-2 py-2 text-xs!">
+                <div className="flex items-center gap-2">
+                  <CalendarCheck
+                    className="size-3.5 "
+                    strokeWidth={1}
+                    aria-hidden="true"
+                  />
+                  <FrameTitle className="uppercase font-normal text-xs!">
+                    <Link
+                      to="/dashboard/calendar/leaves"
+                      search={{ view: 'pending' }}
+                      className="group inline-flex items-center gap-1 outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    >
+                      Leave to review
+                      <ArrowUpRight
+                        aria-hidden="true"
+                        className="size-3 opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100"
+                      />
+                    </Link>
+                  </FrameTitle>
+                </div>
+                {/* <FrameDescription
+                className="text-sm leading-5 text-muted-foreground"
+                aria-live="polite"
+              ></FrameDescription> */}
+              </FrameHeader>
+              <Card className="px-4 pt-2 pb-4 sm:px-4">
+                <p className=" text-sm text-muted-foreground">
+                  {pendingCount > 0
+                    ? `${pendingCount} ${pendingCount === 1 ? 'request needs' : 'requests need'} a decision`
+                    : leave.isPending
+                      ? 'Checking for new requests…'
+                      : leave.isError
+                        ? 'Could not load leave requests.'
+                        : 'No requests are waiting for a decision.'}
+                </p>
+                {pending && pending.length > 0 && (
+                  <CardPanel className="">
+                    <ul className="divide-y divide-border rounded-xl  border-border bg-background/25 px-4">
+                      {pending.slice(0, 3).map((request) => {
+                        const days = Number(request.duration_days)
+                        return (
+                          <li
+                            key={request.id}
+                            className="flex items-center gap-4 py-4"
+                          >
+                            <PersonAvatar
+                              first={request.first_name}
+                              last={request.last_name}
+                              image={request.avatar_url}
+                            />
+                            <div className="min-w-0 flex-1">
+                              <p className="break-words text-sm font-medium">
+                                {request.first_name} {request.last_name}
+                              </p>
+                              <p className="mt-1 text-xs leading-5 text-muted-foreground">
+                                {request.policy_name} ·{' '}
+                                {formatRange(
+                                  request.start_date,
+                                  request.end_date,
+                                )}
+                              </p>
+                            </div>
+                            <p className="shrink-0 text-xs tabular-nums text-muted-foreground">
+                              {days} {days === 1 ? 'day' : 'days'}
+                            </p>
+                          </li>
+                        )
+                      })}
+                    </ul>
+                    {pending.length > 3 && (
+                      <p className="mt-4 text-xs text-muted-foreground">
+                        +{pending.length - 3} more in the review queue
+                      </p>
+                    )}
+                  </CardPanel>
+                )}
+              </Card>
+            </Frame>
+          )}
+          <Frame className="w-full xl:col-span-5 xl:col-start-1 xl:row-start-2">
             <FrameHeader className="flex gap-2 flex-row items-center text-muted-foreground! p-0 px-2 py-2 text-xs!">
               <div>
                 <CalendarCheck
@@ -149,100 +214,163 @@ function Dashboard() {
                 />
               </div>
               <FrameTitle className="uppercase font-normal text-xs!">
-                Leave to review
+                <Link
+                  to="/dashboard/people"
+                  className="group inline-flex items-center gap-1 outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  Workforce overview
+                  <ArrowUpRight
+                    aria-hidden="true"
+                    className="size-3 opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100"
+                  />
+                </Link>
               </FrameTitle>
-              <FrameDescription
-                className="text-sm leading-5 text-muted-foreground"
-                aria-live="polite"
-              >
-                {pendingCount > 0
-                  ? `${pendingCount} ${pendingCount === 1 ? 'request needs' : 'requests need'} a decision`
-                  : leave.isPending
-                    ? 'Checking for new requests…'
-                    : leave.isError
-                      ? 'Could not load leave requests.'
-                      : 'No requests are waiting for a decision.'}
-              </FrameDescription>
-              <Button
-                className="h-12 w-full rounded-xl px-4 motion-safe:transition-[scale,background-color] motion-safe:duration-150 motion-safe:active:scale-[0.97] sm:h-12 sm:w-auto"
-                variant={pendingCount > 0 ? 'default' : 'outline'}
-                render={
-                  pendingCount > 0 ? (
-                    <Link
-                      to="/dashboard/time-off/leaves"
-                      search={{ view: 'pending' }}
-                    />
-                  ) : (
-                    <Link to="/dashboard/time-off" />
-                  )
-                }
-              >
-                {pendingCount > 0 ? 'Review requests' : 'Open calendar'}
-                <ArrowRight aria-hidden="true" />
-              </Button>
+              {/* <FrameDescription></FrameDescription> */}
             </FrameHeader>
             <Card>
-              hi
-              {pending && pending.length > 0 && (
-                <CardPanel className="px-4 pb-4 sm:px-4">
-                  <ul className="divide-y divide-border rounded-xl  border-border bg-background/25 px-4">
-                    {pending.slice(0, 3).map((request) => {
-                      const days = Number(request.duration_days)
-                      return (
-                        <li
-                          key={request.id}
-                          className="flex items-center gap-4 py-4"
-                        >
-                          <PersonAvatar
-                            first={request.first_name}
-                            last={request.last_name}
-                            image={request.avatar_url}
-                          />
-                          <div className="min-w-0 flex-1">
-                            <p className="break-words text-sm font-medium">
-                              {request.first_name} {request.last_name}
-                            </p>
-                            <p className="mt-1 text-xs leading-5 text-muted-foreground">
-                              {request.policy_name} ·{' '}
-                              {formatRange(
-                                request.start_date,
-                                request.end_date,
-                              )}
-                            </p>
-                          </div>
-                          <p className="shrink-0 text-xs tabular-nums text-muted-foreground">
-                            {days} {days === 1 ? 'day' : 'days'}
-                          </p>
-                        </li>
-                      )
-                    })}
-                  </ul>
-                  {pending.length > 3 && (
-                    <p className="mt-4 text-xs text-muted-foreground">
-                      +{pending.length - 3} more in the review queue
-                    </p>
-                  )}
-                </CardPanel>
-              )}
+              <CardPanel className="flex flex-wrap gap-8 md:justify-between px-4 pb-4 sm:px-4">
+                <Link
+                  to="/dashboard/people"
+                  search={{ status: 'at_work' }}
+                  className="block rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  <p className="text-sm text-muted-foreground">
+                    At work{' '}
+                    <span className="text-muted-foreground">
+                      ({data?.workforce.atWork.length ?? 0})
+                    </span>
+                  </p>
+                  <AvatarGroup topmost="last">
+                    {data?.workforce.atWork.slice(0, 3).map((person) => (
+                      <PersonAvatar
+                        key={person.id}
+                        first={person.first_name}
+                        last={person.last_name}
+                        image={person.avatar_url}
+                      />
+                    ))}
+                    {(data?.workforce.atWork.length ?? 0) > 3 && (
+                      <AvatarGroupCount>
+                        +{data!.workforce.atWork.length - 3}
+                      </AvatarGroupCount>
+                    )}
+                  </AvatarGroup>
+                </Link>
+                <Link
+                  to="/dashboard/people"
+                  search={{ status: 'away' }}
+                  className="block rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  <p className="text-sm text-muted-foreground">
+                    On leave{' '}
+                    <span className="text-muted-foreground">
+                      ({data?.workforce.away.length ?? 0})
+                    </span>
+                  </p>
+                  <AvatarGroup topmost="last">
+                    {data?.workforce.away.slice(0, 3).map((person) => (
+                      <PersonAvatar
+                        key={person.id}
+                        first={person.first_name}
+                        last={person.last_name}
+                        image={person.avatar_url}
+                      />
+                    ))}
+                    {(data?.workforce.away.length ?? 0) > 3 && (
+                      <AvatarGroupCount>
+                        +{data!.workforce.away.length - 3}
+                      </AvatarGroupCount>
+                    )}
+                  </AvatarGroup>
+                </Link>
+              </CardPanel>
             </Card>
           </Frame>
-        )}
 
-        {overview.isPending && <CardsSkeleton />}
-        {overview.isError && (
-          <p role="alert" className="text-sm text-destructive">
-            {overview.error.message}
-          </p>
-        )}
-        {data && (can?.people.read || can?.payroll.read || can?.docs.read) && (
-          <div
-            className={
-              can.people.read
-                ? 'grid items-start gap-4 lg:grid-cols-3 -lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]'
-                : 'grid gap-4'
-            }
-          >
-            {can.people.read && (
+          <Frame className="w-full xl:col-span-9 xl:col-start-1 xl:row-start-3">
+            <FrameHeader className="flex gap-2 flex-row items-center text-muted-foreground! p-0 px-2 py-2 text-xs!">
+              <div>
+                <CalendarCheck
+                  className="size-3.5 "
+                  strokeWidth={1}
+                  aria-hidden="true"
+                />
+              </div>
+              <FrameTitle className="uppercase font-normal text-xs!">
+                <Link
+                  to="/dashboard/calendar"
+                  className="group inline-flex items-center gap-1 outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  Events and holidays
+                  <ArrowUpRight
+                    aria-hidden="true"
+                    className="size-3 opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100"
+                  />
+                </Link>
+              </FrameTitle>
+              {/* <FrameDescription></FrameDescription> */}
+            </FrameHeader>
+            <Card>
+              <Table>
+                <TableCaption className="sr-only">
+                  Upcoming company holidays
+                </TableCaption>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Holiday</TableHead>
+                    <TableHead>Date</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {data?.holidays.length ? (
+                    data.holidays.map((holiday) => (
+                      <TableRow key={holiday.id}>
+                        <TableCell className="font-medium">
+                          {holiday.name}
+                        </TableCell>
+                        <TableCell className="whitespace-nowrap text-muted-foreground">
+                          {formatHolidayDate(holiday.date)}
+                        </TableCell>
+                      </TableRow>
+                    ))
+                  ) : (
+                    <TableRow>
+                      <TableCell
+                        colSpan={2}
+                        className="py-6 text-center text-muted-foreground"
+                      >
+                        {overview.isPending
+                          ? 'Loading upcoming holidays…'
+                          : 'No upcoming holidays.'}
+                      </TableCell>
+                    </TableRow>
+                  )}
+                </TableBody>
+              </Table>
+              <CardPanel className="px-4 pb-4 sm:px-4"></CardPanel>
+            </Card>
+          </Frame>
+
+          {overview.isPending && (
+            <div className="md:col-span-2 xl:col-span-12">
+              <CardsSkeleton />
+            </div>
+          )}
+          {overview.isError && (
+            <p
+              role="alert"
+              className="text-sm text-destructive md:col-span-2 xl:col-span-12"
+            >
+              {overview.error.message}
+            </p>
+          )}
+          {data &&
+            (can?.people.read ||
+              can?.payroll.read ||
+              can?.docs.read ||
+              can?.expenses.read) && (
+              <div className="contents">
+                {/* {can.people.read && (
               <Frame className="w-full max-w-xl">
                 <FrameHeader className="flex gap-2 flex-row items-center text-muted-foreground! p-0 px-2 py-2 text-xs!">
                   <div>
@@ -297,86 +425,109 @@ function Dashboard() {
                     )}
                   </CardPanel>
                 </Card>
-                {/* <FrameFooter>
+                <FrameFooter>
             <div className="flex gap-1 text-muted-foreground text-xs">
               <CircleAlertIcon className="size-3 h-lh shrink-0" />
               <p>This will take a few seconds to complete.</p>
             </div>
-          </FrameFooter> */}
+          </FrameFooter>
               </Frame>
-            )}
-            <Frame className="w-full max-w-xl">
-              <FrameHeader className="flex gap-2 flex-row items-center text-muted-foreground! p-0 px-2 py-2 text-xs!">
-                <div>
-                  <CalendarCheck
-                    className="size-3.5 "
-                    strokeWidth={1}
-                    aria-hidden="true"
-                  />
-                </div>
-                <FrameTitle className="uppercase font-normal text-xs!">
-                  Company snapshot
-                </FrameTitle>
-                {/* <FrameDescription>
-             No requests are waiting for a decision.
-            </FrameDescription> */}
-              </FrameHeader>
-              <Card>
-                <CardPanel>
-                  <div className="divide-y divide-border">
-                    {can.people.read && (
-                      <SnapshotLink
-                        to="/dashboard/people"
-                        icon={Users}
-                        label="Active team members"
-                        value={data.peopleCount}
-                      />
-                    )}
-                    {can.payroll.read && (
-                      <SnapshotLink
-                        to="/dashboard/payroll"
-                        icon={CircleDollarSign}
-                        label="Payments logged this month"
-                        value={data.paymentsThisMonthCount}
-                      />
-                    )}
-                    {can.docs.read && (
-                      <SnapshotLink
-                        to="/dashboard/docs"
-                        icon={FileText}
-                        label="Company documents"
-                      />
-                    )}
-                  </div>
-                </CardPanel>
-              </Card>
-              {/* <FrameFooter>
+            )} */}
+                {(can.people.read || can.payroll.read || can.docs.read) && (
+                  <Frame className="w-full xl:col-span-4 xl:col-start-6 xl:row-start-2">
+                    <FrameHeader className="flex flex-row items-center gap-2 p-0 px-2 py-2 text-xs text-muted-foreground!">
+                      <div>
+                        <CalendarCheck
+                          className="size-3.5 "
+                          strokeWidth={1}
+                          aria-hidden="true"
+                        />
+                      </div>
+                      <FrameTitle className="uppercase font-normal text-xs!">
+                        Company snapshot
+                      </FrameTitle>
+                    </FrameHeader>
+                    <Card>
+                      <CardPanel className="p-0">
+                        <div className="space-y-2 px-2 py-2">
+                          {can.people.read && (
+                            <SnapshotLink
+                              to="/dashboard/people"
+                              icon={Users}
+                              label="Active team members"
+                              value={data.peopleCount}
+                            />
+                          )}
+                          {can.payroll.read && (
+                            <SnapshotLink
+                              to="/dashboard/finance"
+                              icon={CircleDollarSign}
+                              label="Payments logged this month"
+                              value={data.paymentsThisMonthCount}
+                            />
+                          )}
+                          {can.docs.read && (
+                            <SnapshotLink
+                              to="/dashboard/docs"
+                              icon={FileText}
+                              label="Company documents"
+                            />
+                          )}
+                        </div>
+                      </CardPanel>
+                    </Card>
+                    {/* <FrameFooter>
             <div className="flex gap-1 text-muted-foreground text-xs">
               <CircleAlertIcon className="size-3 h-lh shrink-0" />
               <p>This will take a few seconds to complete.</p>
             </div>
           </FrameFooter> */}
-            </Frame>
+                  </Frame>
+                )}
 
-            <Frame className="w-full max-w-xl">
-              <FrameHeader className="flex gap-2 flex-row items-center text-muted-foreground! p-0 px-2 py-2 text-xs!">
-                <div>
-                  <CalendarCheck
-                    className="size-3.5 "
-                    strokeWidth={1}
-                    aria-hidden="true"
-                  />
-                </div>
-                <FrameTitle className="uppercase font-normal text-xs!">
-                  Expenses
-                </FrameTitle>
-                {/* <FrameDescription>
-             No requests are waiting for a decision.
-            </FrameDescription> */}
-              </FrameHeader>
-              <Card>
-                <CardPanel>
-                  <ChartContainer
+                {can.expenses.read && (
+                  <Frame className="w-full xl:col-span-3 xl:col-start-10 xl:row-span-3 xl:row-start-1">
+                    <FrameHeader className="flex gap-2 flex-row items-center text-muted-foreground! p-0 px-2 py-2 text-xs!">
+                      <div>
+                        <CalendarCheck
+                          className="size-3.5 "
+                          strokeWidth={1}
+                          aria-hidden="true"
+                        />
+                      </div>
+                      <FrameTitle className="uppercase font-normal text-xs!">
+                        <Link
+                          to="/dashboard/finance"
+                          search={{ view: 'expenses' }}
+                          className="hover:text-foreground"
+                        >
+                          Expenses
+                        </Link>
+                      </FrameTitle>
+                      {can.expenses.write && (
+                        <Button
+                          size="icon-xs"
+                          variant="ghost"
+                          className="ml-auto border-0"
+                          aria-label="Add expense"
+                          render={
+                            <Link
+                              to="/dashboard/finance"
+                              search={{ view: 'expenses', add: 'expense' }}
+                            />
+                          }
+                        >
+                          <Plus />
+                        </Button>
+                      )}
+                    </FrameHeader>
+                    <Card>
+                      <CardPanel>
+                        <ExpensesPieChart
+                          expenses={data.expenseBreakdown}
+                          currency={expenseCurrency}
+                        />
+                        {/* <ChartContainer
                     config={chartConfig}
                     className="mx-auto aspect-square max-h-[250px]"
                   >
@@ -423,21 +574,31 @@ function Dashboard() {
                         />
                       </Pie>
                     </PieChart>
-                  </ChartContainer>
-                </CardPanel>
-              </Card>
-              {/* <FrameFooter>
+                  </ChartContainer> */}
+                      </CardPanel>
+                    </Card>
+                    {/* <FrameFooter>
             <div className="flex gap-1 text-muted-foreground text-xs">
               <CircleAlertIcon className="size-3 h-lh shrink-0" />
               <p>This will take a few seconds to complete.</p>
             </div>
           </FrameFooter> */}
-            </Frame>
-          </div>
-        )}
+                  </Frame>
+                )}
+              </div>
+            )}
+        </section>
       </div>
     </DashboardPage>
   )
+}
+
+function formatHolidayDate(date: string) {
+  return new Intl.DateTimeFormat('en-IN', {
+    day: 'numeric',
+    month: 'short',
+    timeZone: 'UTC',
+  }).format(new Date(`${date}T00:00:00Z`))
 }
 
 function PersonAvatar({
@@ -465,7 +626,7 @@ function SnapshotLink({
   label,
   value,
 }: {
-  to: '/dashboard/people' | '/dashboard/payroll' | '/dashboard/docs'
+  to: '/dashboard/people' | '/dashboard/finance' | '/dashboard/docs'
   icon: typeof Users
   label: string
   value?: number
@@ -473,7 +634,7 @@ function SnapshotLink({
   return (
     <Link
       to={to}
-      className="group flex min-h-16 items-center gap-4 rounded-lg px-2 py-2 text-sm outline-none motion-safe:transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
+      className="group flex  items-center gap-4 rounded-lg px-2 py-2 text-sm outline-none motion-safe:transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
     >
       <Icon
         className="size-4 shrink-0 text-muted-foreground"

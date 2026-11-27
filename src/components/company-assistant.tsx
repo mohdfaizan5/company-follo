@@ -672,7 +672,7 @@ function CalendarResult({ output }: { output: Record<string, unknown> }) {
             Calendar overview
           </div>
           <a
-            href="/dashboard/time-off"
+            href="/dashboard/calendar"
             target="_blank"
             rel="noreferrer"
             className="text-xs text-primary underline underline-offset-4"

@@ -4,6 +4,8 @@ import { useMemo, useState } from 'react'
 import {
   ArrowDown,
   ArrowUp,
+  CalendarPlus,
+  ChevronDown,
   ListFilter,
   Network,
   Plus,
@@ -27,6 +29,7 @@ import {
   MenuCheckboxItem,
   MenuGroup,
   MenuGroupLabel,
+  MenuItem,
   MenuPopup,
   MenuRadioGroup,
   MenuRadioItem,
@@ -46,12 +49,19 @@ import { cn } from '#/lib/utils'
 export const Route = createFileRoute('/dashboard/people/')({
   validateSearch: (
     search: Record<string, unknown>,
-  ): { view?: 'list' | 'tree' | 'former' } => ({
+  ): {
+    view?: 'list' | 'tree' | 'former'
+    status?: 'at_work' | 'away'
+  } => ({
     view:
       search.view === 'tree' ||
       search.view === 'former' ||
       search.view === 'list'
         ? search.view
+        : undefined,
+    status:
+      search.status === 'at_work' || search.status === 'away'
+        ? search.status
         : undefined,
   }),
   loader: async ({ context }) => {
@@ -65,11 +75,26 @@ export const Route = createFileRoute('/dashboard/people/')({
 })
 
 function People() {
-  const { view: storedView } = Route.useSearch()
+  const { view: storedView, status } = Route.useSearch()
   const view = storedView ?? 'list'
   const navigate = useNavigate({ from: Route.fullPath })
   const people = useQuery(peopleQueryOptions)
   const workspace = useWorkspace(true)
+  const views = [
+    { value: 'list' as const, label: 'List', icon: Users },
+    { value: 'tree' as const, label: 'Reporting tree', icon: Network },
+    { value: 'former' as const, label: 'Former', icon: UserMinus },
+  ]
+  const changeView = (next: 'list' | 'tree' | 'former') => {
+    void navigate({
+      search: {
+        view: next,
+        ...(next === 'list' && status ? { status } : {}),
+      },
+    })
+  }
+  const activeView = views.find((item) => item.value === view) ?? views[0]
+  const ActiveViewIcon = activeView.icon
   const addButton = workspace.data?.permissions.people.write ? (
     <Button render={<Link to="/dashboard/people/new" />}>
       <Plus data-icon="inline-start" />
@@ -94,14 +119,43 @@ function People() {
         <Tabs
           value={view}
           onValueChange={(next) => {
-            void navigate({
-              search: {
-                view: next === 'tree' || next === 'former' ? next : 'list',
-              },
-            })
+            changeView(next === 'tree' || next === 'former' ? next : 'list')
           }}
         >
-          <TabsList>
+          <div className="sm:hidden">
+            <Menu>
+              <MenuTrigger render={<Button variant="outline" size="sm" />}>
+                <ActiveViewIcon />
+                {activeView.label}
+                <ChevronDown className="ms-1" />
+              </MenuTrigger>
+              <MenuPopup align="start">
+                <MenuRadioGroup
+                  value={view}
+                  onValueChange={(next) =>
+                    changeView(
+                      next === 'tree' || next === 'former' ? next : 'list',
+                    )
+                  }
+                >
+                  {views.map((item) => {
+                    const Icon = item.icon
+                    return (
+                      <MenuRadioItem
+                        className={'flex flex-row! gap-2! text-sm!'}
+                        key={item.value}
+                        value={item.value}
+                      >
+                        <Icon className="inline-block mr-2" size={12} />
+                        {item.label}
+                      </MenuRadioItem>
+                    )
+                  })}
+                </MenuRadioGroup>
+              </MenuPopup>
+            </Menu>
+          </div>
+          <TabsList className="hidden sm:flex">
             <TabsTab value="list">
               <Users />
               List
@@ -116,7 +170,13 @@ function People() {
             </TabsTab>
           </TabsList>
           <TabsPanel value="list" className="mt-4">
-            <PeopleTable people={people.data} />
+            <PeopleTable
+              people={people.data}
+              workforceStatus={status}
+              canRecordLeave={Boolean(
+                workspace.data?.permissions.calendar.write,
+              )}
+            />
           </TabsPanel>
           <TabsPanel value="tree" className="mt-4">
             <ReportingTree people={people.data} />
@@ -143,7 +203,15 @@ const accessBadges = {
 } as const
 
 /** A plain list of people in the style of a members page: search, filter and display controls, then rows. */
-function PeopleTable({ people }: { people: Person[] }) {
+function PeopleTable({
+  people,
+  workforceStatus,
+  canRecordLeave,
+}: {
+  people: Person[]
+  workforceStatus?: 'at_work' | 'away'
+  canRecordLeave: boolean
+}) {
   const [search, setSearch] = useState('')
   const [teams, setTeams] = useState<string[]>([])
   const [onlyAway, setOnlyAway] = useState(false)
@@ -176,12 +244,17 @@ function PeopleTable({ people }: { people: Person[] }) {
       .filter(
         (person) =>
           (!teams.length || teams.includes(person.department ?? 'No team')) &&
-          (!onlyAway || Boolean(person.today_status)),
+          (workforceStatus === 'at_work'
+            ? !person.today_status
+            : workforceStatus === 'away'
+              ? person.today_status === 'paid' ||
+                person.today_status === 'unpaid'
+              : !onlyAway || Boolean(person.today_status)),
       )
       .sort((a, b) => value(a).localeCompare(value(b)) * (sort.desc ? -1 : 1))
-  }, [people, search, sort, teams, onlyAway])
+  }, [people, search, sort, teams, onlyAway, workforceStatus])
   const grid =
-    'grid grid-cols-[minmax(10rem,1fr)_9rem] items-center gap-4 px-3 md:grid-cols-[minmax(12rem,1.4fr)_minmax(0,1fr)_9rem] xl:grid-cols-[minmax(12rem,1.4fr)_minmax(0,1fr)_6rem_5rem_8rem_9rem]'
+    'grid grid-cols-[minmax(10rem,1fr)_9rem] items-center gap-3 px-3 md:grid-cols-[minmax(12rem,1.4fr)_minmax(0,1fr)_9rem] xl:grid-cols-[minmax(12rem,1.4fr)_minmax(0,1fr)_5rem_5rem_7rem_9rem]'
 
   function header(key: SortKey, label: string, className?: string) {
     const active = sort.key === key
@@ -302,10 +375,7 @@ function PeopleTable({ people }: { people: Person[] }) {
         <div role="row" className={cn(grid, 'py-2 text-muted-foreground')}>
           {header('name', 'Name')}
           {header('title', 'Role', 'max-md:hidden')}
-          <span role="columnheader" className="max-xl:hidden">
-            Access
-          </span>
-          {header('start_date', 'Joined', 'max-xl:hidden')}
+          {/* {header('start_date', 'Joined', 'max-xl:hidden')} */}
           {header('department', 'Team', 'max-xl:hidden')}
           <span role="columnheader">Today</span>
         </div>
@@ -313,20 +383,22 @@ function PeopleTable({ people }: { people: Person[] }) {
           rows.map((person) => {
             const name = personName(person)
             const status = presenceOf(person)
-            const access = person.access ? accessBadges[person.access] : null
             return (
-              <Link
+              <div
                 key={person.id}
                 role="row"
-                to="/dashboard/people/$personId"
-                params={{ personId: person.id }}
                 className={cn(
                   grid,
                   'rounded-lg py-2.5 no-underline transition-colors hover:bg-accent/50',
                 )}
               >
-                <span role="cell" className="flex min-w-0 items-center gap-3">
-                  <Avatar className="size-8">
+                <Link
+                  role="cell"
+                  to="/dashboard/people/$personId"
+                  params={{ personId: person.id }}
+                  className="flex min-w-0 items-center gap-2.5 outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  <Avatar className="size-7">
                     {person.avatar_url && (
                       <AvatarImage src={person.avatar_url} alt="" />
                     )}
@@ -336,28 +408,11 @@ function PeopleTable({ people }: { people: Person[] }) {
                   </Avatar>
                   <span className="min-w-0">
                     <span className="block truncate font-medium">{name}</span>
-                    <span className="block truncate text-muted-foreground">
-                      {person.work_email ?? 'No work email'}
+                    <span className="block truncate text-xs text-muted-foreground">
+                      {person.title || 'No role'}
                     </span>
                   </span>
-                </span>
-                <span role="cell" className="truncate max-md:hidden">
-                  {person.title}
-                </span>
-                <span role="cell" className="max-xl:hidden">
-                  {access ? (
-                    <span
-                      className={cn(
-                        'rounded-md px-2 py-0.5 text-xs font-medium',
-                        access.className,
-                      )}
-                    >
-                      {access.label}
-                    </span>
-                  ) : (
-                    <span className="text-muted-foreground">—</span>
-                  )}
-                </span>
+                </Link>
                 <span
                   role="cell"
                   className="tabular-nums text-muted-foreground max-xl:hidden"
@@ -377,14 +432,51 @@ function PeopleTable({ people }: { people: Person[] }) {
                   <Users className="size-3.5 shrink-0 text-muted-foreground" />
                   <span className="truncate">{person.department ?? '—'}</span>
                 </span>
-                <span
-                  role="cell"
-                  className="flex items-center gap-1.5 whitespace-nowrap"
-                >
-                  <span className={cn('size-2 rounded-full', status.dot)} />
-                  {status.label}
-                </span>
-              </Link>
+                {canRecordLeave ? (
+                  <span role="cell">
+                    <Menu>
+                      <MenuTrigger
+                        render={
+                          <Button
+                            variant="ghost"
+                            size="xs"
+                            className="border-0 gap-1.5 px-1.5"
+                            aria-label={`Change ${name}'s status`}
+                          />
+                        }
+                      >
+                        <span
+                          className={cn('size-2 rounded-full', status.dot)}
+                        />
+                        {status.label}
+                        <ChevronDown className="size-3" />
+                      </MenuTrigger>
+                      <MenuPopup align="end">
+                        <MenuItem
+                          render={
+                            <Link
+                              className="text-sm"
+                              to="/dashboard/calendar"
+                              search={{ recordFor: person.employment_id }}
+                            />
+                          }
+                        >
+                          <CalendarPlus size={12} />
+                          Record time off…
+                        </MenuItem>
+                      </MenuPopup>
+                    </Menu>
+                  </span>
+                ) : (
+                  <span
+                    role="cell"
+                    className="flex items-center gap-1.5 whitespace-nowrap"
+                  >
+                    <span className={cn('size-2 rounded-full', status.dot)} />
+                    {status.label}
+                  </span>
+                )}
+              </div>
             )
           })
         ) : (

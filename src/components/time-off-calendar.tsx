@@ -5,8 +5,6 @@ import {
   ChevronDown,
   ChevronLeft,
   ChevronRight,
-  CircleAlertIcon,
-  Form,
 } from 'lucide-react'
 import { Button } from '#/components/ui/button'
 import {
@@ -16,13 +14,7 @@ import {
 } from '#/components/ui/collapsible'
 import { ToggleGroup, ToggleGroupItem } from '#/components/ui/toggle-group'
 import { cn } from '#/lib/utils'
-import {
-  Frame,
-  FrameDescription,
-  FrameFooter,
-  FrameHeader,
-  FrameTitle,
-} from '@/components/ui/frame'
+import { Frame, FrameHeader, FrameTitle } from '@/components/ui/frame'
 
 import { Card, CardPanel } from '@/components/ui/card'
 
@@ -130,7 +122,7 @@ function monthCells(year: number, month: number) {
 type DayInfo = { holiday?: CalendarHoliday; leaves: CalendarLeave[] }
 type EventActions = {
   onHolidayClick?: (holiday: CalendarHoliday) => void
-  onLeaveClick?: (leave: CalendarLeave) => void
+  onLeaveClick?: (leave: CalendarLeave, date: string) => void
 }
 
 const PRESS =
@@ -225,7 +217,7 @@ export function TimeOffCalendar({
     />
   ) : (
     <div className="grid gap-2">
-      <h2 className="text-base font-semibold tracking-tight">Day agenda</h2>
+      <h2 className="text-base font-semibold tracking-tight">Day agenda +</h2>
       <p className="text-sm text-muted-foreground">
         Select a date to see its events.
       </p>
@@ -235,20 +227,21 @@ export function TimeOffCalendar({
   return (
     <div
       className={cn(
-        'grid min-w-0 items-start gap-4',
+        'grid min-w-0 grid-cols-[minmax(0,1fr)] items-start gap-4',
         showAgenda && 'xl:grid-cols-[minmax(0,1fr)_17rem] xl:gap-8',
       )}
     >
-      <Frame className="w-full ">
-        <FrameHeader className="flex justify-between! px-4! py-2! flex-row items-center">
-          <FrameTitle>
+      <Frame className="min-w-0">
+        <FrameHeader className="flex-row flex-wrap items-center justify-between gap-2 px-2! md:px-4 py-2">
+          <FrameTitle className="text-sm font-medium sm:text-base">
             {view === 'year'
               ? cursor.year
-              : `${MONTHS[cursor.month]} ${cursor.year}`}
+              : `${MONTHS[cursor.month]} ${cursor.year}`}{' '}
           </FrameTitle>
 
-          <div className="flex items-center gap-2">
+          <div className="flex min-w-0 flex-nowrap items-center gap-1.5">
             <Button
+              size="sm"
               variant="ghost"
               className={cn('', PRESS)}
               onClick={() => {
@@ -259,7 +252,7 @@ export function TimeOffCalendar({
               Today
             </Button>
             <ToggleGroup
-              className="rounded-xl border bg-background/55"
+              className="shrink-0 rounded-xl border bg-background/55"
               value={[view]}
               onValueChange={(value) => {
                 if (value[0] === 'month' || value[0] === 'year')
@@ -270,7 +263,7 @@ export function TimeOffCalendar({
               <ToggleGroupItem
                 value="month"
                 className={cn(
-                  ' rounded-lg px-4 text-muted-foreground data-pressed:bg-accent data-pressed:text-foreground ',
+                  'h-8 rounded-lg px-2 text-xs text-muted-foreground data-pressed:bg-accent data-pressed:text-foreground sm:px-4 sm:text-sm',
                   PRESS,
                 )}
               >
@@ -279,7 +272,7 @@ export function TimeOffCalendar({
               <ToggleGroupItem
                 value="year"
                 className={cn(
-                  'rounded-lg px-4 text-muted-foreground data-pressed:bg-accent data-pressed:text-foreground',
+                  'h-8 rounded-lg px-2 text-xs text-muted-foreground data-pressed:bg-accent data-pressed:text-foreground sm:px-4 sm:text-sm',
                   PRESS,
                 )}
               >
@@ -287,24 +280,28 @@ export function TimeOffCalendar({
               </ToggleGroupItem>
             </ToggleGroup>
             {filters}
-            <Button
-              size="icon-sm"
-              variant="ghost"
-              className={cn('', PRESS)}
-              aria-label={view === 'year' ? 'Previous year' : 'Previous month'}
-              onClick={() => shift(-1)}
-            >
-              <ChevronLeft strokeWidth={1.75} />
-            </Button>
-            <Button
-              size="icon-sm"
-              variant="ghost"
-              className={cn('', PRESS)}
-              aria-label={view === 'year' ? 'Next year' : 'Next month'}
-              onClick={() => shift(1)}
-            >
-              <ChevronRight strokeWidth={1.75} />
-            </Button>
+            <div className="flex shrink-0 items-center gap-0.5">
+              <Button
+                size="icon-sm"
+                variant="ghost"
+                className={cn('', PRESS)}
+                aria-label={
+                  view === 'year' ? 'Previous year' : 'Previous month'
+                }
+                onClick={() => shift(-1)}
+              >
+                <ChevronLeft strokeWidth={1.75} />
+              </Button>
+              <Button
+                size="icon-sm"
+                variant="ghost"
+                className={cn('', PRESS)}
+                aria-label={view === 'year' ? 'Next year' : 'Next month'}
+                onClick={() => shift(1)}
+              >
+                <ChevronRight strokeWidth={1.75} />
+              </Button>
+            </div>
           </div>
         </FrameHeader>
         <Card>
@@ -339,38 +336,43 @@ export function TimeOffCalendar({
             )}
           </CardPanel>
         </Card>
-        <FrameFooter>
-          <CalendarLegend />
-        </FrameFooter>
       </Frame>
 
       {showAgenda && (
         <aside
           aria-label="Calendar details"
-          className="grid min-w-0 gap-4 sm:max-xl:grid-cols-2"
+          className="grid min-w-0 mt-6 gap-4 sm:max-xl:grid-cols-2"
         >
-          <Frame className="w-full ">
+          <Frame className="w-full">
             <FrameHeader className="flex justify-between! px-4! py-2! flex-row items-center">
               <FrameTitle>
-                {view === 'year'
+                {/* {view === 'year'
                   ? cursor.year
-                  : `${MONTHS[cursor.month]} ${cursor.year}`}
+                  : `${MONTHS[cursor.month]} ${cursor.year}`}{' '} */}
+                Day agenda
               </FrameTitle>
+              <p className="text-[10px]!  text-muted-foreground ">
+                (
+                {selectedDate
+                  ? `${selectedDate === today ? 'Today · ' : ''}${formatDay(selectedDate, true)}`
+                  : 'Select a day'}
+                )
+              </p>
             </FrameHeader>
             <Card>
-              <CardPanel className="p-0!">{agenda}</CardPanel>
+              <CardPanel className="p-2!">{agenda}</CardPanel>
             </Card>
             {/* <FrameFooter>
               <CalendarLegend />
             </FrameFooter> */}
           </Frame>
           {/* <Card className="min-w-0 p-4 sm:p-6"></Card> */}
-          <Frame className="w-full ">
+          <Frame className="w-full">
             <FrameHeader className="flex justify-between! px-4! py-2! flex-row items-center">
               <FrameTitle>Next holiday</FrameTitle>
             </FrameHeader>
             <Card>
-              <CardPanel className="p-0!">
+              <CardPanel className="p-2!">
                 {nextHoliday ? (
                   <button
                     type="button"
@@ -407,6 +409,7 @@ export function TimeOffCalendar({
               </CardPanel>
             </Card>
           </Frame>
+          <CalendarLegend className="sm:max-xl:col-span-2" />
         </aside>
       )}
     </div>
@@ -417,10 +420,13 @@ function dateCursor(date: string) {
   return { year: Number(date.slice(0, 4)), month: Number(date.slice(5, 7)) - 1 }
 }
 
-function CalendarLegend() {
+function CalendarLegend({ className }: { className?: string }) {
   return (
     <div
-      className="flex flex-wrap gap-x-4 gap-y-2 border-t px-4 py-4 text-xs text-muted-foreground sm:px-6"
+      className={cn(
+        'flex flex-col   gap-x-3 gap-y-2 px-4  py-4 text-xs text-muted-foreground ',
+        className,
+      )}
       aria-label="Calendar legend"
       role="group"
     >
@@ -461,7 +467,7 @@ function MonthGrid({
   onDateSelect: (date: string) => void
 }) {
   return (
-    <div className="@container p-2 px-4">
+    <div className="@container p-2">
       <div className="grid grid-cols-7 py-2 text-center text-xs font-medium text-muted-foreground">
         {WEEKDAYS.map((day) => (
           <span key={day}>{day}</span>
@@ -553,7 +559,7 @@ function MonthGrid({
                         'border-current border-dashed bg-transparent',
                     )}
                     onClick={
-                      onLeaveClick ? () => onLeaveClick(leave) : undefined
+                      onLeaveClick ? () => onLeaveClick(leave, date) : undefined
                     }
                   >
                     {leave.first_name} {leave.last_name}
@@ -626,20 +632,14 @@ function DayAgenda({
             : leave.policy_name
         }
         dot={categoryStyles[categoryOf(leave.policy_category)].dot}
-        onClick={onLeaveClick ? () => onLeaveClick(leave) : undefined}
+        onClick={onLeaveClick ? () => onLeaveClick(leave, date) : undefined}
       />
     )
   }
   const { holiday } = info ?? {}
   return (
     <div className="grid min-w-0 gap-4">
-      <div aria-live="polite" className="grid gap-2">
-        <h2 className="text-base font-semibold tracking-tight">Day agenda</h2>
-        <p className="text-sm text-muted-foreground">
-          {date === today ? 'Today · ' : ''}
-          {formatDay(date, true)}
-        </p>
-      </div>
+      {/* <div aria-live="polite" className="grid gap-1"></div> */}
       {holiday && (
         <AgendaEvent
           label={holiday.name}
