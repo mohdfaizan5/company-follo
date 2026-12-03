@@ -471,8 +471,8 @@ function ProfileContent({
       )}
 
       <Tabs value={section} className="gap-0">
-        <div className="border-b">
-          <TabsList variant="underline">
+        <div className="overflow-x-auto border-b">
+          <TabsList variant="underline" className="min-w-max">
             <TabsTab
               value="overview"
               render={
@@ -584,6 +584,14 @@ function ProfileContent({
                           ),
                           hint: `From ${formatDate(record.effective_from)}`,
                           value: formatMoney(record.amount, record.currency),
+                          action: canEdit ? (
+                            <AddRecord
+                              personId={person.id}
+                              type="compensation"
+                              label="Edit"
+                              record={record}
+                            />
+                          ) : null,
                         }))}
                       />
                     )}
@@ -896,6 +904,7 @@ type RecordItem = {
   label: React.ReactNode
   hint: string
   value: string
+  action?: React.ReactNode
 }
 
 /** One row in the Records card: icon tile, title + summary, actions, and the most recent entries underneath. */
@@ -939,7 +948,10 @@ function RecordRow({
                   {item.hint}
                 </span>
               </span>
-              <span className="font-medium tabular-nums">{item.value}</span>
+              <span className="flex shrink-0 items-center gap-1.5">
+                <span className="font-medium tabular-nums">{item.value}</span>
+                {item.action}
+              </span>
             </li>
           ))}
         </ul>
@@ -953,10 +965,19 @@ function AddRecord({
   personId,
   type,
   label,
+  record,
 }: {
   personId: string
   type: 'compensation' | 'expense'
   label: string
+  record?: {
+    id: string
+    kind: string
+    amount: string
+    currency: 'INR' | 'USD'
+    effective_from: string
+    notes: string | null
+  }
 }) {
   const queryClient = useQueryClient()
   const [open, setOpen] = useState(false)
@@ -969,10 +990,11 @@ function AddRecord({
   const save = useMutation({
     mutationFn: async () => {
       const response = await fetch(`/api/people/${personId}/records`, {
-        method: 'POST',
+        method: record ? 'PATCH' : 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           type,
+          recordId: record?.id,
           kind,
           label: text,
           amount,
@@ -992,7 +1014,11 @@ function AddRecord({
       ])
       setOpen(false)
       appToast.success(
-        compensation ? 'Compensation record saved' : 'Expense saved',
+        record
+          ? 'Compensation record updated'
+          : compensation
+            ? 'Compensation record saved'
+            : 'Expense saved',
       )
     },
     onError: (error) =>
@@ -1001,26 +1027,34 @@ function AddRecord({
   function change(next: boolean) {
     if (next) {
       save.reset()
-      setKind('salary')
+      setKind(record?.kind ?? 'salary')
       setText('')
-      setAmount('')
-      setCurrency('INR')
-      setDate(new Date().toISOString().slice(0, 10))
-      setNotes('')
+      setAmount(record?.amount ?? '')
+      setCurrency(record?.currency ?? 'INR')
+      setDate(record?.effective_from ?? new Date().toISOString().slice(0, 10))
+      setNotes(record?.notes ?? '')
     }
     setOpen(next)
   }
   const compensation = type === 'compensation'
   return (
     <>
-      <Button variant="outline" onClick={() => change(true)}>
+      <Button
+        variant={record ? 'ghost' : 'outline'}
+        size={record ? 'xs' : undefined}
+        onClick={() => change(true)}
+      >
         {label}
       </Button>
       <Dialog open={open} onOpenChange={change}>
         <DialogPopup>
           <DialogHeader>
             <DialogTitle>
-              {compensation ? 'Add compensation record' : 'Add expense'}
+              {record
+                ? 'Edit compensation record'
+                : compensation
+                  ? 'Add compensation record'
+                  : 'Add expense'}
             </DialogTitle>
             <DialogDescription>
               {compensation

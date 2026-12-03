@@ -91,6 +91,7 @@ export type PersonProfile = {
     amount: string
     currency: 'INR' | 'USD'
     effective_from: string
+    notes: string | null
   }[]
   payments: {
     id: string

@@ -248,6 +248,9 @@ function Payroll() {
   const navigate = useNavigate({ from: Route.fullPath })
   const [page, setPage] = useState(1)
   const [expenseDialogOpen, setExpenseDialogOpen] = useState(false)
+  const [expenseDialogMode, setExpenseDialogMode] = useState<'add' | 'edit'>(
+    'add',
+  )
   const workspace = useWorkspace(true)
   const people = useQuery({
     ...peopleQueryOptions,
@@ -259,7 +262,10 @@ function Payroll() {
   })
   const payments = useQuery(paymentsQueryOptions(page, person))
   useEffect(() => {
-    if (add === 'expense') setExpenseDialogOpen(true)
+    if (add === 'expense') {
+      setExpenseDialogMode('add')
+      setExpenseDialogOpen(true)
+    }
   }, [add])
   return (
     <DashboardPage skeleton="table" wide title="Finance" showHeading={false}>
@@ -300,7 +306,12 @@ function Payroll() {
             ) : null}
             {view === 'expenses' &&
             workspace.data?.permissions.expenses.write ? (
-              <Button onClick={() => setExpenseDialogOpen(true)}>
+              <Button
+                onClick={() => {
+                  setExpenseDialogMode('add')
+                  setExpenseDialogOpen(true)
+                }}
+              >
                 <Plus data-icon="inline-start" />
                 <span className="sm:hidden">Add</span>
                 <span className="hidden sm:inline">Add expense</span>
@@ -376,6 +387,8 @@ function Payroll() {
               canWrite={Boolean(workspace.data?.permissions.expenses.write)}
               open={expenseDialogOpen}
               onOpenChange={setExpenseDialogOpen}
+              mode={expenseDialogMode}
+              onModeChange={setExpenseDialogMode}
             />
           </TabsPanel>
         </div>
@@ -1224,6 +1237,7 @@ type Expense = {
   id: string
   employment_id: string | null
   label: string
+  category: string | null
   amount: string
   currency: 'INR' | 'USD'
   incurred_on: string
@@ -1245,8 +1259,12 @@ type ExpenseBreakdown = {
 }
 type ExpensesResponse = {
   expenses: Expense[]
+  total: number
+  page: number
+  pageSize: number
   monthlyTotals: ExpenseMonthlyTotal[]
   expenseBreakdown: ExpenseBreakdown[]
+  labels: string[]
 }
 
 function ExpensesPanel({
@@ -1255,12 +1273,16 @@ function ExpensesPanel({
   canWrite,
   open,
   onOpenChange,
+  mode,
+  onModeChange,
 }: {
   people: Person[]
   personId?: string
   canWrite: boolean
   open: boolean
   onOpenChange: (open: boolean) => void
+  mode: 'add' | 'edit'
+  onModeChange: (mode: 'add' | 'edit') => void
 }) {
   const queryClient = useQueryClient()
   const workspace = useWorkspace(true)
@@ -1272,28 +1294,55 @@ function ExpensesPanel({
   )
   const [employmentId, setEmploymentId] = useState('')
   const [notes, setNotes] = useState('')
+  const [category, setCategory] = useState('')
   const [editingExpense, setEditingExpense] = useState<Expense | null>(null)
+  const [page, setPage] = useState(1)
   const expenses = useQuery({
-    queryKey: ['expenses', personId ?? 'all'],
+    queryKey: ['expenses', personId ?? 'all', page],
     queryFn: async () => {
       const response = await fetch(
-        `/api/expenses${personId ? `?person=${personId}` : ''}`,
+        `/api/expenses?${new URLSearchParams({
+          ...(personId ? { person: personId } : {}),
+          page: String(page),
+        })}`,
       )
       const payload = (await response.json()) as {
         expenses?: Expense[]
         monthlyTotals?: ExpenseMonthlyTotal[]
         expenseBreakdown?: ExpenseBreakdown[]
+        total?: number
+        page?: number
+        pageSize?: number
+        labels?: string[]
         error?: string
       }
       if (!response.ok)
         throw new Error(payload.error ?? 'Could not load expenses.')
       return {
         expenses: payload.expenses ?? [],
+        total: payload.total ?? 0,
+        page: payload.page ?? page,
+        pageSize: payload.pageSize ?? 10,
         monthlyTotals: payload.monthlyTotals ?? [],
         expenseBreakdown: payload.expenseBreakdown ?? [],
+        labels: payload.labels ?? [],
       } satisfies ExpensesResponse
     },
   })
+  useEffect(() => setPage(1), [personId])
+  const resetExpenseForm = () => {
+    setEditingExpense(null)
+    setLabel('')
+    setCategory('')
+    setAmount('')
+    setCurrency(workspace.data?.default_currency === 'USD' ? 'USD' : 'INR')
+    setIncurredOn(new Date().toISOString().slice(0, 10))
+    setEmploymentId('')
+    setNotes('')
+  }
+  useEffect(() => {
+    if (open && mode === 'add') resetExpenseForm()
+  }, [open, mode])
   const chartCurrency =
     workspace.data?.default_currency === 'USD' ? 'USD' : 'INR'
   const monthlyExpenses = (expenses.data?.monthlyTotals ?? []).map((total) => ({
@@ -1316,8 +1365,10 @@ function ExpensesPanel({
       )
       .reduce((sum, total) => sum + Number(total.amount), 0)
   const openExpenseEditor = (expense: Expense) => {
+    onModeChange('edit')
     setEditingExpense(expense)
     setLabel(expense.label)
+    setCategory(expense.category ?? '')
     setAmount(expense.amount)
     setCurrency(expense.currency)
     setIncurredOn(expense.incurred_on)
@@ -1336,6 +1387,7 @@ function ExpensesPanel({
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             label,
+            category,
             amount: amount.replaceAll(',', ''),
             currency,
             incurredOn,
@@ -1351,6 +1403,7 @@ function ExpensesPanel({
     onSuccess: async () => {
       onOpenChange(false)
       setLabel('')
+      setCategory('')
       setAmount('')
       setNotes('')
       setEmploymentId('')
@@ -1416,6 +1469,20 @@ function ExpensesPanel({
                       onChange={(event) => setLabel(event.target.value)}
                       placeholder="e.g. Figma subscription, food, day pass"
                     />
+                  </label>
+                  <label className="flex flex-col gap-1.5 text-sm font-medium">
+                    Label
+                    <Input
+                      list="expense-labels"
+                      value={category}
+                      onChange={(event) => setCategory(event.target.value)}
+                      placeholder="e.g. Software, Travel, Meals"
+                    />
+                    <datalist id="expense-labels">
+                      {expenses.data?.labels.map((savedLabel) => (
+                        <option key={savedLabel} value={savedLabel} />
+                      ))}
+                    </datalist>
                   </label>
                   <label className="flex flex-col gap-1.5 text-sm font-medium">
                     Linked person{' '}
@@ -1619,6 +1686,11 @@ function ExpensesPanel({
                           <span className="block truncate font-medium">
                             {expense.label}
                           </span>
+                          {expense.category ? (
+                            <span className="block truncate text-xs text-muted-foreground">
+                              {expense.category}
+                            </span>
+                          ) : null}
                           {expense.notes ? (
                             <span className="block truncate text-xs text-muted-foreground">
                               {expense.notes}
@@ -1630,6 +1702,11 @@ function ExpensesPanel({
                           <span className="block truncate font-medium">
                             {expense.label}
                           </span>
+                          {expense.category ? (
+                            <span className="block truncate text-xs text-muted-foreground">
+                              {expense.category}
+                            </span>
+                          ) : null}
                           {expense.notes ? (
                             <span className="block truncate text-xs text-muted-foreground">
                               {expense.notes}
@@ -1708,6 +1785,28 @@ function ExpensesPanel({
               )}
             </TableBody>
           </Table>
+          {expenses.data.total > expenses.data.pageSize ? (
+            <CardFrameFooter className="flex items-center justify-between gap-2 px-3 py-2">
+              <p className="whitespace-nowrap text-xs text-muted-foreground">
+                Showing {(expenses.data.page - 1) * expenses.data.pageSize + 1}–
+                {Math.min(expenses.data.page * expenses.data.pageSize, expenses.data.total)} of {expenses.data.total}
+              </p>
+              <Pagination className="w-auto justify-end">
+                <PaginationContent>
+                  <PaginationItem>
+                    <PaginationPrevious
+                      render={<Button size="sm" variant="ghost" disabled={expenses.data.page <= 1} onClick={() => setPage((current) => Math.max(1, current - 1))} />}
+                    />
+                  </PaginationItem>
+                  <PaginationItem>
+                    <PaginationNext
+                      render={<Button size="sm" variant="ghost" disabled={expenses.data.page * expenses.data.pageSize >= expenses.data.total} onClick={() => setPage((current) => current + 1)} />}
+                    />
+                  </PaginationItem>
+                </PaginationContent>
+              </Pagination>
+            </CardFrameFooter>
+          ) : null}
         </CardFrame>
       )}
     </div>

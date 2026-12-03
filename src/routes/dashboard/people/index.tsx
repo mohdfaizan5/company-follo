@@ -7,6 +7,7 @@ import {
   CalendarPlus,
   ChevronDown,
   ListFilter,
+  Mail,
   Network,
   Plus,
   Search,
@@ -50,17 +51,20 @@ export const Route = createFileRoute('/dashboard/people/')({
   validateSearch: (
     search: Record<string, unknown>,
   ): {
-    view?: 'list' | 'tree' | 'former'
-    status?: 'at_work' | 'away'
+    view?: 'list' | 'tree' | 'former' | 'invited'
+    status?: 'at_work' | 'away' | 'wfh'
   } => ({
     view:
       search.view === 'tree' ||
       search.view === 'former' ||
+      search.view === 'invited' ||
       search.view === 'list'
         ? search.view
         : undefined,
     status:
-      search.status === 'at_work' || search.status === 'away'
+      search.status === 'at_work' ||
+      search.status === 'away' ||
+      search.status === 'wfh'
         ? search.status
         : undefined,
   }),
@@ -83,9 +87,10 @@ function People() {
   const views = [
     { value: 'list' as const, label: 'List', icon: Users },
     { value: 'tree' as const, label: 'Reporting tree', icon: Network },
+    { value: 'invited' as const, label: 'Invited', icon: Mail },
     { value: 'former' as const, label: 'Former', icon: UserMinus },
   ]
-  const changeView = (next: 'list' | 'tree' | 'former') => {
+  const changeView = (next: 'list' | 'tree' | 'former' | 'invited') => {
     void navigate({
       search: {
         view: next,
@@ -119,7 +124,11 @@ function People() {
         <Tabs
           value={view}
           onValueChange={(next) => {
-            changeView(next === 'tree' || next === 'former' ? next : 'list')
+            changeView(
+              next === 'tree' || next === 'former' || next === 'invited'
+                ? next
+                : 'list',
+            )
           }}
         >
           <div className="sm:hidden">
@@ -134,7 +143,9 @@ function People() {
                   value={view}
                   onValueChange={(next) =>
                     changeView(
-                      next === 'tree' || next === 'former' ? next : 'list',
+                      next === 'tree' || next === 'former' || next === 'invited'
+                        ? next
+                        : 'list',
                     )
                   }
                 >
@@ -164,6 +175,10 @@ function People() {
               <Network />
               Reporting tree
             </TabsTab>
+            <TabsTab value="invited">
+              <Mail />
+              Invited
+            </TabsTab>
             <TabsTab value="former">
               <UserMinus />
               Former
@@ -180,6 +195,15 @@ function People() {
           </TabsPanel>
           <TabsPanel value="tree" className="mt-4">
             <ReportingTree people={people.data} />
+          </TabsPanel>
+          <TabsPanel value="invited" className="mt-4">
+            <PeopleTable
+              people={people.data}
+              onlyInvited
+              canRecordLeave={Boolean(
+                workspace.data?.permissions.calendar.write,
+              )}
+            />
           </TabsPanel>
           <TabsPanel value="former" className="mt-4">
             <FormerPeople />
@@ -206,10 +230,12 @@ const accessBadges = {
 function PeopleTable({
   people,
   workforceStatus,
+  onlyInvited = false,
   canRecordLeave,
 }: {
   people: Person[]
-  workforceStatus?: 'at_work' | 'away'
+  workforceStatus?: 'at_work' | 'away' | 'wfh'
+  onlyInvited?: boolean
   canRecordLeave: boolean
 }) {
   const [search, setSearch] = useState('')
@@ -243,18 +269,30 @@ function PeopleTable({
       )
       .filter(
         (person) =>
+          (!onlyInvited || person.access === 'invited') &&
           (!teams.length || teams.includes(person.department ?? 'No team')) &&
           (workforceStatus === 'at_work'
             ? !person.today_status
             : workforceStatus === 'away'
               ? person.today_status === 'paid' ||
                 person.today_status === 'unpaid'
+              : workforceStatus === 'wfh'
+                ? person.today_status === 'wfh'
               : !onlyAway || Boolean(person.today_status)),
       )
       .sort((a, b) => value(a).localeCompare(value(b)) * (sort.desc ? -1 : 1))
-  }, [people, search, sort, teams, onlyAway, workforceStatus])
+  }, [people, search, sort, teams, onlyAway, workforceStatus, onlyInvited])
   const grid =
-    'grid grid-cols-[minmax(10rem,1fr)_9rem] items-center gap-3 px-3 md:grid-cols-[minmax(12rem,1.4fr)_minmax(0,1fr)_9rem] xl:grid-cols-[minmax(12rem,1.4fr)_minmax(0,1fr)_5rem_5rem_7rem_9rem]'
+    'grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-3 xl:grid-cols-[minmax(12rem,1fr)_6rem_minmax(8rem,0.6fr)_auto]'
+  const activeFilterLabel =
+    workforceStatus === 'at_work'
+      ? 'At work today'
+      : workforceStatus === 'away'
+        ? 'On leave today'
+        : workforceStatus === 'wfh'
+          ? 'Working from home today'
+          : null
+  const activeFilterCount = teams.length + Number(onlyAway) + Number(Boolean(workforceStatus))
 
   function header(key: SortKey, label: string, className?: string) {
     const active = sort.key === key
@@ -311,7 +349,7 @@ function PeopleTable({
             }
           >
             <ListFilter />
-            {(teams.length > 0 || onlyAway) && (
+            {activeFilterCount > 0 && (
               <span className="absolute top-1 right-1 size-1.5 rounded-full bg-primary" />
             )}
           </MenuTrigger>
@@ -371,11 +409,22 @@ function PeopleTable({
           </MenuPopup>
         </Menu>
       </div>
+      {activeFilterLabel ? (
+        <div className="flex items-center gap-2 text-xs text-muted-foreground">
+          <span>Showing: {activeFilterLabel}</span>
+          <Link
+            to="/dashboard/people"
+            search={{ view: 'list' }}
+            className="text-foreground underline-offset-4 hover:underline"
+          >
+            Clear
+          </Link>
+        </div>
+      ) : null}
       <div role="table" aria-label="People">
         <div role="row" className={cn(grid, 'py-2 text-muted-foreground')}>
           {header('name', 'Name')}
-          {header('title', 'Role', 'max-md:hidden')}
-          {/* {header('start_date', 'Joined', 'max-xl:hidden')} */}
+          {header('start_date', 'Joined', 'max-xl:hidden')}
           {header('department', 'Team', 'max-xl:hidden')}
           <span role="columnheader">Today</span>
         </div>

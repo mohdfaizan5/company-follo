@@ -1,7 +1,7 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { apiJson, requireCompanyAccess, validUuid } from '#/lib/server-workspace'
 
-type Body = { type?: 'compensation' | 'expense'; amount?: string; currency?: string; kind?: string; date?: string; label?: string; notes?: string }
+type Body = { type?: 'compensation' | 'expense'; recordId?: string; amount?: string; currency?: string; kind?: string; date?: string; label?: string; notes?: string }
 
 // Adds a compensation record or an expense to one person. Payments are recorded from the Payroll page.
 export const Route = createFileRoute('/api/people/$personId/records')({
@@ -30,6 +30,38 @@ export const Route = createFileRoute('/api/people/$personId/records')({
           VALUES (${scope.company.company_id}, ${employment.id}, ${amount}, ${body.currency}::companyfollo_currency, ${body.date}::date, ${label}, ${notes})`
       }
       return apiJson({ ok: true }, 201)
+    },
+    PATCH: async ({ request, params }) => {
+      const body = await request.json().catch(() => null) as Body | null
+      if (body?.type !== 'compensation' || !body.recordId || !validUuid(body.recordId))
+        return apiJson({ error: 'Choose a compensation record.' }, 400)
+      const scope = await requireCompanyAccess(request, 'payroll', 'write')
+      if ('error' in scope) return scope.error
+      if (!validUuid(params.personId)) return apiJson({ error: 'Person not found.' }, 404)
+      const amount = String(body.amount ?? '').trim()
+      if (!/^\d{1,12}(\.\d{1,2})?$/.test(amount) || Number(amount) <= 0)
+        return apiJson({ error: 'Enter a positive amount with up to two decimals.' }, 400)
+      if (body.currency !== 'INR' && body.currency !== 'USD') return apiJson({ error: 'Choose INR or USD.' }, 400)
+      if (!body.date || !/^\d{4}-\d{2}-\d{2}$/.test(body.date) || Number.isNaN(Date.parse(body.date)))
+        return apiJson({ error: 'Enter a valid date.' }, 400)
+      if (!['salary', 'bonus', 'adjustment'].includes(body.kind ?? ''))
+        return apiJson({ error: 'Choose a record type.' }, 400)
+      const record = (await scope.sql`SELECT r.id, p.id AS person_id
+        FROM compensation_records r
+        JOIN employments e ON e.id = r.employment_id
+        JOIN people p ON p.id = e.person_id
+        WHERE r.id = ${body.recordId}::uuid AND p.id = ${params.personId}::uuid
+          AND e.company_id = ${scope.company.company_id}` ).at(0)
+      if (!record) return apiJson({ error: 'Compensation record not found.' }, 404)
+      const notes = body.notes?.trim().slice(0, 500) || null
+      await scope.sql`UPDATE compensation_records SET kind = ${body.kind}::companyfollo_compensation_kind,
+        amount = ${amount}, currency = ${body.currency}::companyfollo_currency,
+        effective_from = ${body.date}::date, notes = ${notes}
+        WHERE id = ${record.id}`
+      await scope.sql`INSERT INTO person_activity (person_id, organization_id, actor_membership_id, kind, summary, changes)
+        VALUES (${record.person_id}, ${scope.company.organization_id}, ${scope.company.membership_id}, 'changed',
+          'Updated compensation record', ${JSON.stringify({ compensation: { to: `${body.kind} · ${amount} ${body.currency} from ${body.date}` } })}::jsonb)`
+      return apiJson({ ok: true })
     },
   } },
 })

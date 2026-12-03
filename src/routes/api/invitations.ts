@@ -22,6 +22,9 @@ export const Route = createFileRoute('/api/invitations')({
           ${tokenHash}, now() + interval '7 days', ${scope.company.membership_id})
         ON CONFLICT (person_id) DO UPDATE SET email = excluded.email, role = excluded.role, token_hash = excluded.token_hash,
           expires_at = excluded.expires_at, accepted_at = NULL, accepted_by_user_id = NULL, created_by_membership_id = excluded.created_by_membership_id, created_at = now()`
+      await scope.sql`INSERT INTO person_activity (person_id, organization_id, actor_membership_id, kind, summary, changes)
+        VALUES (${person.id}, ${scope.company.organization_id}, ${scope.company.membership_id}, 'changed', 'Invitation sent or renewed',
+          ${JSON.stringify({ invitation: { to: person.personal_email, role: body.role } })}::jsonb)`
       const url = new URL(`/invite/${token}`, request.url).toString()
       return apiJson({ url, email: person.personal_email, expiresInDays: 7 }, 201)
     },
