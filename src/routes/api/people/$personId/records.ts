@@ -1,4 +1,6 @@
 import { createFileRoute } from '@tanstack/react-router'
+import { describePay, salaryOn } from '#/lib/pay'
+import type { Currency, SalaryRecord } from '#/lib/pay'
 import { apiJson, requireCompanyAccess, validUuid } from '#/lib/server-workspace'
 
 type Body = { type?: 'compensation' | 'expense'; recordId?: string; amount?: string; currency?: string; kind?: string; date?: string; label?: string; notes?: string }
@@ -21,8 +23,21 @@ export const Route = createFileRoute('/api/people/$personId/records')({
       const notes = body.notes?.trim().slice(0, 500) || null
       if (body.type === 'compensation') {
         if (!['salary', 'bonus', 'adjustment'].includes(body.kind ?? '')) return apiJson({ error: 'Choose a record type.' }, 400)
-        await scope.sql`INSERT INTO compensation_records (employment_id, kind, amount, currency, effective_from, notes)
-          VALUES (${employment.id}, ${body.kind}::companyfollo_compensation_kind, ${amount}, ${body.currency}::companyfollo_currency, ${body.date}::date, ${notes})`
+        const salaries = body.kind === 'salary'
+          ? await scope.sql`SELECT id, amount, currency, effective_from::text AS effective_from, created_at::text AS created_at
+              FROM compensation_records WHERE employment_id = ${employment.id} AND kind = 'salary'` as SalaryRecord[]
+          : []
+        const previous = salaryOn(salaries, body.date)
+        const added = { kind: body.kind!, amount, currency: body.currency as Currency, effective_from: body.date }
+        const field = body.kind === 'salary' ? 'salary' : 'compensation'
+        const change = { [field]: { from: previous ? describePay({ ...previous, kind: 'salary' }) : null, to: describePay(added) } }
+        const summary = body.kind !== 'salary' ? `Added ${body.kind} record` : previous ? 'Changed salary' : 'Set salary'
+        await scope.sql.transaction([
+          scope.sql`INSERT INTO compensation_records (employment_id, kind, amount, currency, effective_from, notes)
+            VALUES (${employment.id}, ${body.kind}::companyfollo_compensation_kind, ${amount}, ${body.currency}::companyfollo_currency, ${body.date}::date, ${notes})`,
+          scope.sql`INSERT INTO person_activity (person_id, organization_id, actor_membership_id, kind, summary, changes)
+            VALUES (${params.personId}::uuid, ${scope.company.organization_id}, ${scope.company.membership_id}, 'changed', ${summary}, ${JSON.stringify(change)}::jsonb)`,
+        ])
       } else {
         const label = body.label?.trim().slice(0, 120)
         if (!label) return apiJson({ error: 'Describe the expense.' }, 400)
@@ -46,7 +61,8 @@ export const Route = createFileRoute('/api/people/$personId/records')({
         return apiJson({ error: 'Enter a valid date.' }, 400)
       if (!['salary', 'bonus', 'adjustment'].includes(body.kind ?? ''))
         return apiJson({ error: 'Choose a record type.' }, 400)
-      const record = (await scope.sql`SELECT r.id, p.id AS person_id
+      const record = (await scope.sql`SELECT r.id, p.id AS person_id, r.kind::text AS kind, r.amount, r.currency::text AS currency,
+          r.effective_from::text AS effective_from, r.notes
         FROM compensation_records r
         JOIN employments e ON e.id = r.employment_id
         JOIN people p ON p.id = e.person_id
@@ -54,13 +70,22 @@ export const Route = createFileRoute('/api/people/$personId/records')({
           AND e.company_id = ${scope.company.company_id}` ).at(0)
       if (!record) return apiJson({ error: 'Compensation record not found.' }, 404)
       const notes = body.notes?.trim().slice(0, 500) || null
-      await scope.sql`UPDATE compensation_records SET kind = ${body.kind}::companyfollo_compensation_kind,
-        amount = ${amount}, currency = ${body.currency}::companyfollo_currency,
-        effective_from = ${body.date}::date, notes = ${notes}
-        WHERE id = ${record.id}`
-      await scope.sql`INSERT INTO person_activity (person_id, organization_id, actor_membership_id, kind, summary, changes)
-        VALUES (${record.person_id}, ${scope.company.organization_id}, ${scope.company.membership_id}, 'changed',
-          'Updated compensation record', ${JSON.stringify({ compensation: { to: `${body.kind} · ${amount} ${body.currency} from ${body.date}` } })}::jsonb)`
+      const before = record as unknown as { kind: string; amount: string; currency: Currency; effective_from: string; notes: string | null }
+      const after = { kind: body.kind!, amount, currency: body.currency as Currency, effective_from: body.date }
+      const was = describePay(before)
+      const is = describePay(after)
+      if (was === is && before.notes === notes) return apiJson({ ok: true })
+      const field = before.kind === 'salary' || after.kind === 'salary' ? 'salary' : 'compensation'
+      const change = was === is ? { 'compensation notes': { from: before.notes, to: notes } } : { [field]: { from: was, to: is } }
+      const summary = field === 'salary' && was !== is ? 'Corrected a salary record' : 'Updated compensation record'
+      await scope.sql.transaction([
+        scope.sql`UPDATE compensation_records SET kind = ${body.kind}::companyfollo_compensation_kind,
+          amount = ${amount}, currency = ${body.currency}::companyfollo_currency,
+          effective_from = ${body.date}::date, notes = ${notes}
+          WHERE id = ${record.id}`,
+        scope.sql`INSERT INTO person_activity (person_id, organization_id, actor_membership_id, kind, summary, changes)
+          VALUES (${record.person_id}, ${scope.company.organization_id}, ${scope.company.membership_id}, 'changed', ${summary}, ${JSON.stringify(change)}::jsonb)`,
+      ])
       return apiJson({ ok: true })
     },
   } },

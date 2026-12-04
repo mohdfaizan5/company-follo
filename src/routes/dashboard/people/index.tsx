@@ -15,6 +15,7 @@ import {
   UserMinus,
   Users,
 } from 'lucide-react'
+import { InvitePerson } from '#/components/invite-person-dialog'
 import { TeamEmptyState } from '#/components/team-empty-state'
 import { DashboardPage } from '#/components/dashboard-page'
 import { TableSkeleton } from '#/components/page-skeletons'
@@ -200,6 +201,11 @@ function People() {
             <PeopleTable
               people={people.data}
               onlyInvited
+              inviterRole={
+                workspace.data?.permissions.people.write
+                  ? workspace.data.role
+                  : undefined
+              }
               canRecordLeave={Boolean(
                 workspace.data?.permissions.calendar.write,
               )}
@@ -224,6 +230,10 @@ const accessBadges = {
     className: 'bg-secondary text-secondary-foreground',
   },
   invited: { label: 'Invited', className: 'bg-primary/10 text-primary/80' },
+  invite_expired: {
+    label: 'Invite expired',
+    className: 'bg-secondary text-muted-foreground',
+  },
 } as const
 
 /** A plain list of people in the style of a members page: search, filter and display controls, then rows. */
@@ -231,14 +241,19 @@ function PeopleTable({
   people,
   workforceStatus,
   onlyInvited = false,
+  inviterRole,
   canRecordLeave,
 }: {
   people: Person[]
   workforceStatus?: 'at_work' | 'away' | 'wfh'
   onlyInvited?: boolean
+  /** Set on the Invited tab when the viewer may write people; only the owner and HR can re-invite. */
+  inviterRole?: string
   canRecordLeave: boolean
 }) {
   const [search, setSearch] = useState('')
+  const [reinviting, setReinviting] = useState<Person | null>(null)
+  const canReinvite = inviterRole === 'owner' || inviterRole === 'hr_admin'
   const [teams, setTeams] = useState<string[]>([])
   const [onlyAway, setOnlyAway] = useState(false)
   const [sort, setSort] = useState<{ key: SortKey; desc: boolean }>({
@@ -269,7 +284,9 @@ function PeopleTable({
       )
       .filter(
         (person) =>
-          (!onlyInvited || person.access === 'invited') &&
+          (!onlyInvited ||
+            person.access === 'invited' ||
+            person.access === 'invite_expired') &&
           (!teams.length || teams.includes(person.department ?? 'No team')) &&
           (workforceStatus === 'at_work'
             ? !person.today_status
@@ -426,7 +443,7 @@ function PeopleTable({
           {header('name', 'Name')}
           {header('start_date', 'Joined', 'max-xl:hidden')}
           {header('department', 'Team', 'max-xl:hidden')}
-          <span role="columnheader">Today</span>
+          <span role="columnheader">{onlyInvited ? 'Invitation' : 'Today'}</span>
         </div>
         {rows.length ? (
           rows.map((person) => {
@@ -481,7 +498,31 @@ function PeopleTable({
                   <Users className="size-3.5 shrink-0 text-muted-foreground" />
                   <span className="truncate">{person.department ?? '—'}</span>
                 </span>
-                {canRecordLeave ? (
+                {onlyInvited ? (
+                  <span role="cell" className="flex items-center gap-2">
+                    {(person.access === 'invited' ||
+                      person.access === 'invite_expired') && (
+                      <span
+                        className={cn(
+                          'whitespace-nowrap rounded-md px-2 py-0.5 text-xs font-medium',
+                          accessBadges[person.access].className,
+                        )}
+                      >
+                        {accessBadges[person.access].label}
+                      </span>
+                    )}
+                    {canReinvite && (
+                      <Button
+                        variant="outline"
+                        size="xs"
+                        aria-label={`Re-invite ${name}`}
+                        onClick={() => setReinviting(person)}
+                      >
+                        Re-invite
+                      </Button>
+                    )}
+                  </span>
+                ) : canRecordLeave ? (
                   <span role="cell">
                     <Menu>
                       <MenuTrigger
@@ -534,6 +575,20 @@ function PeopleTable({
           </p>
         )}
       </div>
+      {reinviting && (
+        <InvitePerson
+          person={reinviting}
+          isOwner={inviterRole === 'owner'}
+          invitation={
+            reinviting.access === 'invite_expired' ? 'expired' : 'pending'
+          }
+          previousRole={reinviting.invited_role}
+          open
+          onOpenChange={(open) => {
+            if (!open) setReinviting(null)
+          }}
+        />
+      )}
     </div>
   )
 }

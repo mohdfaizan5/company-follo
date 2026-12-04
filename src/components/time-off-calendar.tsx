@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
 import {
   CalendarDays,
@@ -138,6 +138,7 @@ export function TimeOffCalendar({
   selectedEmploymentId,
   showAgenda = false,
   filters,
+  onMonthChange,
 }: EventActions & {
   holidays: CalendarHoliday[]
   requests: CalendarLeave[]
@@ -146,12 +147,17 @@ export function TimeOffCalendar({
   selectedEmploymentId?: string
   showAgenda?: boolean
   filters?: ReactNode
+  /** Told which month ("YYYY-MM") is on screen, for panels that follow the calendar. */
+  onMonthChange?: (month: string) => void
 }) {
   const [view, setView] = useState<'month' | 'year'>('month')
   const [cursor, setCursor] = useState(() => dateCursor(today))
   const [selectedDate, setSelectedDate] = useState<string | null>(
     showAgenda ? today : null,
   )
+
+  const shownMonth = `${cursor.year}-${String(cursor.month + 1).padStart(2, '0')}`
+  useEffect(() => { onMonthChange?.(shownMonth) }, [shownMonth, onMonthChange])
 
   const working = useMemo(() => new Set(workingDays), [workingDays])
   const days = useMemo(() => {

@@ -24,12 +24,14 @@ import {
   Send,
   Trash2,
   UserMinus,
-  UserRound,
   Users,
   Wallet,
   X,
 } from 'lucide-react'
 import { DashboardPage } from '#/components/dashboard-page'
+import { InvitePerson } from '#/components/invite-person-dialog'
+import { PersonPay } from '#/components/person-pay'
+import { SalaryHistory } from '#/components/salary-history'
 import { ProfileSkeleton } from '#/components/page-skeletons'
 import {
   EmployeeDocumentUpload,
@@ -169,6 +171,7 @@ function ProfileContent({
   const {
     person,
     invitation,
+    invitationRole,
     compensation,
     payments,
     expenses,
@@ -195,6 +198,7 @@ function ProfileContent({
   const canManage = canWritePeople && workspace.data?.role !== 'employee'
   const canInvite = canEdit && workspace.data?.role !== 'employee'
   const showInvite = canInvite && invitation !== 'accepted'
+  const inviteLabel = invitation === 'none' ? 'Invite' : 'Re-invite'
   const avatar = (
     <Avatar className="size-20 sm:size-24">
       {person.avatar_url && <AvatarImage src={person.avatar_url} alt={name} />}
@@ -338,11 +342,10 @@ function ProfileContent({
                 className="hidden sm:inline-flex"
                 variant="outline"
                 size="sm"
-                disabled={!person.personal_email}
                 onClick={() => setInviteOpen(true)}
               >
                 <Send data-icon="inline-start" />
-                Invite
+                {inviteLabel}
               </Button>
             )}
             <Menu>
@@ -361,10 +364,9 @@ function ProfileContent({
                 {showInvite && (
                   <MenuItem
                     className="sm:hidden"
-                    disabled={!person.personal_email}
                     onClick={() => setInviteOpen(true)}
                   >
-                    <Send /> Invite
+                    <Send /> {inviteLabel}
                   </MenuItem>
                 )}
                 {canEdit && (
@@ -769,6 +771,30 @@ function ProfileContent({
                   expenses={expenses.length}
                 />
               )}
+              {section === 'records' && payrollAllowed && (
+                <PersonPay
+                  personId={person.id}
+                  canWrite={
+                    !former && Boolean(workspace.data?.permissions.payroll.write)
+                  }
+                  salaryAction={
+                    <AddRecord
+                      personId={person.id}
+                      type="compensation"
+                      label="Add salary"
+                    />
+                  }
+                />
+              )}
+              {section === 'records' && payrollAllowed && (
+                <SalaryHistory
+                  salaries={compensation.filter(
+                    (record) => record.kind === 'salary',
+                  )}
+                  edits={activity}
+                  today={new Date().toISOString().slice(0, 10)}
+                />
+              )}
               {section === 'records' && (
                 <NotesCard person={person} canWrite={canEdit} />
               )}
@@ -804,6 +830,8 @@ function ProfileContent({
         <InvitePerson
           person={person}
           isOwner={workspace.data?.role === 'owner'}
+          invitation={invitation}
+          previousRole={invitationRole}
           open={inviteOpen}
           onOpenChange={setInviteOpen}
         />
@@ -1058,7 +1086,9 @@ function AddRecord({
             </DialogTitle>
             <DialogDescription>
               {compensation
-                ? 'Salary, bonus or adjustment that applies from a date.'
+                ? kind === 'salary'
+                  ? 'Monthly salary from a date. For a raise or cut, add a new record so the old figure stays in history.'
+                  : 'Bonus or adjustment that applies from a date.'
                 : 'An expense linked to this person.'}
             </DialogDescription>
           </DialogHeader>
@@ -1596,11 +1626,10 @@ function DetailsCard({
             {canInvite && invitation !== 'accepted' && (
               <button
                 type="button"
-                className="rounded-sm text-primary outline-none transition-colors hover:underline focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-64"
-                disabled={!person.personal_email}
+                className="rounded-sm text-primary outline-none transition-colors hover:underline focus-visible:ring-2 focus-visible:ring-ring"
                 onClick={onInvite}
               >
-                {invitation === 'none' ? 'Send' : 'Resend'}
+                {invitation === 'none' ? 'Send' : 'Re-invite'}
               </button>
             )}
           </span>
@@ -1662,144 +1691,6 @@ function AddAction({
       <Plus className="size-4" aria-hidden="true" />
       {text}
     </Link>
-  )
-}
-
-/** Invite dialog (controlled): makes a one-time setup link for the person's personal email. */
-function InvitePerson({
-  person,
-  isOwner,
-  open,
-  onOpenChange,
-}: {
-  person: Profile['person']
-  isOwner: boolean
-  open: boolean
-  onOpenChange: (open: boolean) => void
-}) {
-  const queryClient = useQueryClient()
-  const [role, setRole] = useState<'employee' | 'hr_admin'>('employee')
-  const [copied, setCopied] = useState(false)
-  const invite = useMutation({
-    mutationFn: async () => {
-      const response = await fetch('/api/invitations', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ personId: person.id, role }),
-      })
-      const payload = (await response.json()) as {
-        url?: string
-        error?: string
-      }
-      if (!response.ok || !payload.url)
-        throw new Error(payload.error ?? 'Could not create invitation.')
-      return payload.url
-    },
-    onSuccess: () => {
-      appToast.success('Setup link created', {
-        description: 'Copy it and send it to the person.',
-      })
-      return queryClient.invalidateQueries({ queryKey: ['person', person.id] })
-    },
-    onError: (error) =>
-      appToast.error(
-        'Setup link not created',
-        error,
-        'Could not create the invitation.',
-      ),
-  })
-  return (
-    <Dialog
-      open={open}
-      onOpenChange={(next) => {
-        onOpenChange(next)
-        if (!next) {
-          invite.reset()
-          setCopied(false)
-        }
-      }}
-    >
-      <DialogPopup>
-        <DialogHeader>
-          <DialogTitle>Invite {personName(person)}</DialogTitle>
-          <DialogDescription>
-            Make a one-time setup link for{' '}
-            {person.personal_email || 'their personal email'}. The link expires
-            in 7 days.
-          </DialogDescription>
-        </DialogHeader>
-        <DialogPanel className="flex flex-col gap-4">
-          <Field>
-            <FieldLabel>Access role</FieldLabel>
-            <NativeSelect
-              className="w-full"
-              value={role}
-              onChange={(event) =>
-                setRole(event.target.value as 'employee' | 'hr_admin')
-              }
-            >
-              <NativeSelectOption value="employee">Employee</NativeSelectOption>
-              {isOwner && (
-                <NativeSelectOption value="hr_admin">
-                  HR admin
-                </NativeSelectOption>
-              )}
-            </NativeSelect>
-          </Field>
-          <p className="text-xs leading-5 text-muted-foreground">
-            Their role controls which areas they can read or change. The owner
-            can edit permissions in Settings.
-          </p>
-          {invite.data && (
-            <Field>
-              <FieldLabel>Setup link</FieldLabel>
-              <Input
-                readOnly
-                value={invite.data}
-                onFocus={(event) => event.target.select()}
-              />
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => {
-                  void navigator.clipboard
-                    .writeText(invite.data)
-                    .then(() => {
-                      setCopied(true)
-                      appToast.info('Setup link copied')
-                    })
-                    .catch((error) =>
-                      appToast.error(
-                        'Link not copied',
-                        error,
-                        'Could not copy the setup link.',
-                      ),
-                    )
-                }}
-              >
-                {copied ? 'Copied' : 'Copy link'}
-              </Button>
-            </Field>
-          )}
-          {invite.isError && (
-            <p role="alert" className="text-sm text-destructive">
-              {invite.error.message}
-            </p>
-          )}
-        </DialogPanel>
-        <DialogFooter>
-          <DialogClose render={<Button variant="ghost" />}>Close</DialogClose>
-          <Button
-            type="button"
-            loading={invite.isPending}
-            onClick={() => invite.mutate()}
-          >
-            <UserRound data-icon="inline-start" />
-            {invite.data ? 'Regenerate link' : 'Create link'}
-          </Button>
-        </DialogFooter>
-      </DialogPopup>
-    </Dialog>
   )
 }
 

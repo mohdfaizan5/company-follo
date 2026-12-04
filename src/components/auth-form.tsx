@@ -1,7 +1,8 @@
-import { Link } from '@tanstack/react-router'
+import { Link, useRouterState } from '@tanstack/react-router'
 import { useState } from 'react'
 import { Eye, EyeOff } from 'lucide-react'
 import { authClient } from '#/lib/auth-client'
+import { safeRedirect } from '#/lib/redirect'
 import { Button } from '#/components/ui/button'
 import {
   Card,
@@ -25,12 +26,13 @@ export function AuthForm({ mode }: { mode: 'login' | 'signup' }) {
   const [pending, setPending] = useState(false)
   const [redirecting, setRedirecting] = useState(false)
   const signup = mode === 'signup'
+  const redirectTo = useRouterState({ select: (state) => (state.location.search as { redirectTo?: string }).redirectTo })
   async function social(provider: 'google' | 'microsoft') {
     setError(null)
     try {
       const result = await authClient.signIn.social({
         provider,
-        callbackURL: '/dashboard',
+        callbackURL: safeRedirect(redirectTo),
       })
       if (result?.error)
         setError(
@@ -54,7 +56,7 @@ export function AuthForm({ mode }: { mode: 'login' | 'signup' }) {
         return
       }
       setRedirecting(true)
-      window.location.replace('/dashboard')
+      window.location.replace(safeRedirect(redirectTo))
     } catch {
       setError('Could not connect. Please try again.')
     } finally {
@@ -191,6 +193,7 @@ export function AuthForm({ mode }: { mode: 'login' | 'signup' }) {
         <CardFrameFooter className="text-center text-sm">
           <Link
             to={signup ? '/login' : '/signup'}
+            search={{ redirectTo }}
             className="text-foreground no-underline hover:underline"
           >
             {signup ? 'Log in' : 'Create account'}

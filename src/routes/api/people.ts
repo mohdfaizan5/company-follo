@@ -25,10 +25,12 @@ export const Route = createFileRoute('/api/people')({
                    WHERE r.employment_id = e.id AND r.status = 'approved' AND CURRENT_DATE BETWEEN r.start_date AND r.end_date
                    LIMIT 1) AS today_status,
                  (SELECT CASE WHEN i.accepted_at IS NOT NULL THEN COALESCE(m.role::text, 'employee')
-                              WHEN i.expires_at > now() THEN 'invited' END
+                              WHEN i.expires_at > now() THEN 'invited'
+                              ELSE 'invite_expired' END
                    FROM person_invitations i
                    LEFT JOIN organization_memberships m ON m.app_user_id = i.accepted_by_user_id AND m.organization_id = i.organization_id
-                   WHERE i.person_id = p.id) AS access
+                   WHERE i.person_id = p.id) AS access,
+                 (SELECT i.role::text FROM person_invitations i WHERE i.person_id = p.id) AS invited_role
           FROM employments e
           JOIN people p ON p.id = e.person_id
           WHERE e.company_id = ${context.company.company_id} AND (e.status = 'ended') = ${former}

@@ -3,6 +3,7 @@ import {
   hasCompanyPermission,
   requireCompanyAccess,
 } from '#/lib/server-workspace'
+import { withoutPayChanges } from '#/lib/pay'
 
 function json(data: unknown, status = 200) {
   return new Response(JSON.stringify(data), {
@@ -44,7 +45,7 @@ export const Route = createFileRoute('/api/people/$personId')({
         const [compensation, payments, expenses, documents, activity] =
           await Promise.all([
             payrollAllowed
-              ? sql`SELECT id, kind, amount, currency, effective_from::text AS effective_from, notes FROM compensation_records WHERE employment_id = ${person.employment_id} ORDER BY effective_from DESC`
+              ? sql`SELECT id, kind, amount, currency, effective_from::text AS effective_from, notes, created_at::text AS created_at FROM compensation_records WHERE employment_id = ${person.employment_id} ORDER BY effective_from DESC`
               : Promise.resolve([]),
             payrollAllowed
               ? sql`SELECT id, amount, currency, status, paid_on::text AS paid_on, created_at, notes FROM payments WHERE employment_id = ${person.employment_id} ORDER BY created_at DESC`
@@ -64,7 +65,7 @@ export const Route = createFileRoute('/api/people/$personId')({
           'write',
         )
         const invitationRow = (
-          await sql`SELECT expires_at, accepted_at FROM person_invitations WHERE person_id = ${person.id} AND company_id = ${scope.company.company_id}`
+          await sql`SELECT expires_at, accepted_at, role::text AS role FROM person_invitations WHERE person_id = ${person.id} AND company_id = ${scope.company.company_id}`
         ).at(0)
         const invitation = !invitationRow
           ? 'none'
@@ -76,11 +77,14 @@ export const Route = createFileRoute('/api/people/$personId')({
         return json({
           person,
           invitation,
+          invitationRole: invitationRow?.role ?? null,
           compensation,
           payments,
           expenses,
           documents,
-          activity,
+          activity: payrollAllowed
+            ? activity
+            : withoutPayChanges(activity as { changes: unknown }[]),
           uploadsEnabled:
             Boolean(process.env.UPLOADTHING_TOKEN) && canWritePeople,
           canWritePeople,

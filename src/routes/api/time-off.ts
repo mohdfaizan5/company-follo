@@ -3,6 +3,7 @@ import { apiJson, requireCompanyAccess, validDate, validUuid } from '#/lib/serve
 import { changeLeave, createLeave } from '#/lib/leave-request'
 import type { LeaveChange } from '#/lib/leave-request'
 import { leaveBalance } from '#/lib/leave-balance'
+import { MONTHLY_PAID_DAYS } from '#/lib/leave-policy'
 
 type Category = 'paid' | 'unpaid' | 'wfh'
 type PolicyInput = { name: string; category: Category; annualAllowance: number; accrues: boolean; carryForwardLimit: number; allowHalfDays: boolean }
@@ -137,12 +138,19 @@ export const Route = createFileRoute('/api/time-off')({
         if (!validUuid(body.requestId) || !['approved', 'declined'].includes(body.decision)) return apiJson({ error: 'Invalid review.' }, 400)
         const target = (await scope.sql`
           SELECT r.id, r.status, r.employment_id, r.leave_policy_id, r.duration_days, r.start_date::text AS start_date, e.start_date::text AS joined,
-            lp.category, lp.annual_allowance, lp.accrues, lp.carry_forward_limit, lp.created_at
+            lp.category, lp.system_key, lp.annual_allowance, lp.accrues, lp.carry_forward_limit, lp.created_at
           FROM leave_requests r JOIN employments e ON e.id = r.employment_id JOIN leave_policies lp ON lp.id = r.leave_policy_id
           WHERE r.id = ${body.requestId}::uuid AND e.company_id = ${companyId} AND lp.company_id = ${companyId}
         `).at(0)
         if (!target || target.status !== 'pending') return apiJson({ error: 'Pending request not found.' }, 404)
-        if (body.decision === 'approved' && target.category === 'paid') {
+        if (body.decision === 'approved' && target.system_key === 'monthly_paid') {
+          // Employee paid days are limited per month; an annual balance would wrongly block approvals made out of date order.
+          const [month] = await scope.sql`
+            SELECT COALESCE(SUM(r.duration_days), 0) AS used FROM leave_requests r JOIN leave_policies lp ON lp.id = r.leave_policy_id
+            WHERE r.employment_id = ${target.employment_id} AND lp.category = 'paid' AND r.status = 'approved'
+              AND r.end_date >= date_trunc('month', ${target.start_date}::date) AND r.start_date < date_trunc('month', ${target.start_date}::date) + interval '1 month'`
+          if (Number(month.used) + Number(target.duration_days) > MONTHLY_PAID_DAYS) return apiJson({ error: 'This month’s paid leave is already approved. Record it as unpaid leave instead.' }, 409)
+        } else if (body.decision === 'approved' && target.category === 'paid') {
           const usage = await scope.sql`
             SELECT start_date::text AS start_date, duration_days FROM leave_requests
             WHERE employment_id = ${target.employment_id} AND leave_policy_id = ${target.leave_policy_id} AND status = 'approved'

@@ -17,7 +17,7 @@ export type LeaveChange =
     })
   | { action: 'removeLeaveDay'; requestId: string; date: string }
 
-function dateRange(start: string, end: string) {
+export function dateRange(start: string, end: string) {
   const startMs = Date.parse(`${start}T00:00:00Z`)
   const endMs = Date.parse(`${end}T00:00:00Z`)
   if (!validCalendarDate(start) || !validCalendarDate(end)) return null
@@ -28,7 +28,7 @@ function dateRange(start: string, end: string) {
   return dates
 }
 
-function validCalendarDate(date: string) {
+export function validCalendarDate(date: string) {
   return (
     typeof date === 'string' &&
     validDate(date) &&
@@ -209,11 +209,11 @@ export async function changeLeave(
         INSERT INTO leave_requests (
           employment_id, leave_policy_id, start_date, end_date,
           duration_days, reason, status, entry_type, created_by_membership_id,
-          reviewed_by_membership_id, reviewed_at, created_at
+          reviewed_by_membership_id, reviewed_at, created_at, request_group_id, details
         )
         SELECT employment_id, leave_policy_id, ${second[0] ?? null}::date, ${second.at(-1) ?? null}::date,
           ${second.length}, reason, status, entry_type, created_by_membership_id,
-          reviewed_by_membership_id, reviewed_at, created_at
+          reviewed_by_membership_id, reviewed_at, created_at, request_group_id, details
         FROM shortened WHERE ${second.length}::int > 0
       )
       SELECT id FROM shortened

@@ -6,6 +6,7 @@ import {
   CalendarDays,
   Ellipsis,
   FileText,
+  History,
   LayoutDashboard,
   Sparkles,
   UserRound,
@@ -23,6 +24,9 @@ import {
   SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem,
+  SidebarMenuSub,
+  SidebarMenuSubButton,
+  SidebarMenuSubItem,
   SidebarProvider,
   SidebarRail,
   useSidebar,
@@ -70,6 +74,19 @@ function AppSidebar() {
   const closeMobile = () => {
     if (isMobile) setOpenMobile(false)
   }
+  const historyLink = (
+    <SidebarMenuSub>
+      <SidebarMenuSubItem>
+        <SidebarMenuSubButton
+          render={<Link to="/dashboard/my-history" onClick={closeMobile} />}
+          isActive={pathname === '/dashboard/my-history'}
+        >
+          <History />
+          <span>My history</span>
+        </SidebarMenuSubButton>
+      </SidebarMenuSubItem>
+    </SidebarMenuSub>
+  )
   return (
     <Sidebar className="max-w-60" collapsible="icon">
       <SidebarHeader>
@@ -112,6 +129,7 @@ function AppSidebar() {
                     <CalendarDays />
                     <span>Calendar</span>
                   </SidebarMenuButton>
+                  {historyLink}
                 </SidebarMenuItem>
               )}
               {navigation
@@ -133,8 +151,22 @@ function AppSidebar() {
                       <Icon />
                       <span>{label}</span>
                     </SidebarMenuButton>
+                    {to === '/dashboard/calendar' && historyLink}
                   </SidebarMenuItem>
                 ))}
+              {workspace && !workspace.permissions.docs.read && (
+                // Without access to the docs workspace, people still read every published company doc.
+                <SidebarMenuItem>
+                  <SidebarMenuButton
+                    render={<Link to="/dashboard/my-docs" onClick={closeMobile} />}
+                    isActive={pathname === '/dashboard/my-docs'}
+                    tooltip="Docs"
+                  >
+                    <FileText />
+                    <span>Docs</span>
+                  </SidebarMenuButton>
+                </SidebarMenuItem>
+              )}
             </SidebarMenu>
           </SidebarGroupContent>
         </SidebarGroup>

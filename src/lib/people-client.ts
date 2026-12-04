@@ -14,8 +14,9 @@ export type Person = {
   avatar_url?: string | null
   /** Leave category covering today: paid / unpaid leave or wfh. Null when the person is in. */
   today_status?: 'paid' | 'unpaid' | 'wfh' | null
-  /** Workspace access: their role once they accepted an invitation, `invited` while one is pending, null otherwise. */
-  access?: 'owner' | 'hr_admin' | 'employee' | 'invited' | null
+  /** Workspace access: their role once they accepted an invitation, `invited` while one is pending, `invite_expired` after it lapses, null otherwise. */
+  access?: 'owner' | 'hr_admin' | 'employee' | 'invited' | 'invite_expired' | null
+  invited_role?: 'hr_admin' | 'employee' | null
   end_date?: string | null
   end_reason?: string | null
 }
@@ -85,6 +86,7 @@ export type PersonProfile = {
     company_name: string
   }
   invitation: Invitation
+  invitationRole: 'hr_admin' | 'employee' | null
   compensation: {
     id: string
     kind: string
@@ -92,6 +94,7 @@ export type PersonProfile = {
     currency: 'INR' | 'USD'
     effective_from: string
     notes: string | null
+    created_at: string
   }[]
   payments: {
     id: string
