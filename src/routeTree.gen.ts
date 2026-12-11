@@ -11,6 +11,7 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as LoginRouteImport } from './routes/login'
+import { Route as ResetPasswordRouteImport } from './routes/reset-password'
 import { Route as SignupRouteImport } from './routes/signup'
 import { Route as ApiDocsRouteImport } from './routes/api/docs'
 import { Route as ApiExpensesRouteImport } from './routes/api/expenses'
@@ -59,6 +60,7 @@ import { Route as ApiPeoplePersonIdEmploymentRouteImport } from './routes/api/pe
 import { Route as ApiPeoplePersonIdPayRouteImport } from './routes/api/people/$personId/pay'
 import { Route as ApiPeoplePersonIdPhotoRouteImport } from './routes/api/people/$personId/photo'
 import { Route as ApiPeoplePersonIdRecordsRouteImport } from './routes/api/people/$personId/records'
+import { Route as ApiPeoplePersonIdResetLinkRouteImport } from './routes/api/people/$personId/reset-link'
 import { Route as DashboardPeoplePersonIdIndexRouteImport } from './routes/dashboard/people.$personId.index'
 import { Route as DashboardPeoplePersonIdActivityRouteImport } from './routes/dashboard/people.$personId.activity'
 import { Route as DashboardPeoplePersonIdCalendarRouteImport } from './routes/dashboard/people.$personId.calendar'
@@ -75,6 +77,11 @@ const IndexRoute = IndexRouteImport.update({
 const LoginRoute = LoginRouteImport.update({
   id: '/login',
   path: '/login',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ResetPasswordRoute = ResetPasswordRouteImport.update({
+  id: '/reset-password',
+  path: '/reset-password',
   getParentRoute: () => rootRouteImport,
 } as any)
 const SignupRoute = SignupRouteImport.update({
@@ -323,6 +330,12 @@ const ApiPeoplePersonIdRecordsRoute =
     path: '/records',
     getParentRoute: () => ApiPeoplePersonIdRoute,
   } as any)
+const ApiPeoplePersonIdResetLinkRoute =
+  ApiPeoplePersonIdResetLinkRouteImport.update({
+    id: '/reset-link',
+    path: '/reset-link',
+    getParentRoute: () => ApiPeoplePersonIdRoute,
+  } as any)
 const DashboardPeoplePersonIdIndexRoute =
   DashboardPeoplePersonIdIndexRouteImport.update({
     id: '/',
@@ -369,6 +382,7 @@ const ApiPeoplePersonIdFilesDocumentIdRoute =
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/login': typeof LoginRoute
+  '/reset-password': typeof ResetPasswordRoute
   '/signup': typeof SignupRoute
   '/api/docs': typeof ApiDocsRouteWithChildren
   '/api/expenses': typeof ApiExpensesRoute
@@ -417,6 +431,7 @@ export interface FileRoutesByFullPath {
   '/api/people/$personId/pay': typeof ApiPeoplePersonIdPayRoute
   '/api/people/$personId/photo': typeof ApiPeoplePersonIdPhotoRoute
   '/api/people/$personId/records': typeof ApiPeoplePersonIdRecordsRoute
+  '/api/people/$personId/reset-link': typeof ApiPeoplePersonIdResetLinkRoute
   '/dashboard/people/$personId/activity': typeof DashboardPeoplePersonIdActivityRoute
   '/dashboard/people/$personId/calendar': typeof DashboardPeoplePersonIdCalendarRoute
   '/dashboard/people/$personId/documents': typeof DashboardPeoplePersonIdDocumentsRoute
@@ -428,6 +443,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/login': typeof LoginRoute
+  '/reset-password': typeof ResetPasswordRoute
   '/signup': typeof SignupRoute
   '/api/docs': typeof ApiDocsRouteWithChildren
   '/api/expenses': typeof ApiExpensesRoute
@@ -475,6 +491,7 @@ export interface FileRoutesByTo {
   '/api/people/$personId/pay': typeof ApiPeoplePersonIdPayRoute
   '/api/people/$personId/photo': typeof ApiPeoplePersonIdPhotoRoute
   '/api/people/$personId/records': typeof ApiPeoplePersonIdRecordsRoute
+  '/api/people/$personId/reset-link': typeof ApiPeoplePersonIdResetLinkRoute
   '/dashboard/people/$personId/activity': typeof DashboardPeoplePersonIdActivityRoute
   '/dashboard/people/$personId/calendar': typeof DashboardPeoplePersonIdCalendarRoute
   '/dashboard/people/$personId/documents': typeof DashboardPeoplePersonIdDocumentsRoute
@@ -487,6 +504,7 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/login': typeof LoginRoute
+  '/reset-password': typeof ResetPasswordRoute
   '/signup': typeof SignupRoute
   '/api/docs': typeof ApiDocsRouteWithChildren
   '/api/expenses': typeof ApiExpensesRoute
@@ -535,6 +553,7 @@ export interface FileRoutesById {
   '/api/people/$personId/pay': typeof ApiPeoplePersonIdPayRoute
   '/api/people/$personId/photo': typeof ApiPeoplePersonIdPhotoRoute
   '/api/people/$personId/records': typeof ApiPeoplePersonIdRecordsRoute
+  '/api/people/$personId/reset-link': typeof ApiPeoplePersonIdResetLinkRoute
   '/dashboard/people/$personId/activity': typeof DashboardPeoplePersonIdActivityRoute
   '/dashboard/people/$personId/calendar': typeof DashboardPeoplePersonIdCalendarRoute
   '/dashboard/people/$personId/documents': typeof DashboardPeoplePersonIdDocumentsRoute
@@ -548,6 +567,7 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/login'
+    | '/reset-password'
     | '/signup'
     | '/api/docs'
     | '/api/expenses'
@@ -596,6 +616,7 @@ export interface FileRouteTypes {
     | '/api/people/$personId/pay'
     | '/api/people/$personId/photo'
     | '/api/people/$personId/records'
+    | '/api/people/$personId/reset-link'
     | '/dashboard/people/$personId/activity'
     | '/dashboard/people/$personId/calendar'
     | '/dashboard/people/$personId/documents'
@@ -607,6 +628,7 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/login'
+    | '/reset-password'
     | '/signup'
     | '/api/docs'
     | '/api/expenses'
@@ -654,6 +676,7 @@ export interface FileRouteTypes {
     | '/api/people/$personId/pay'
     | '/api/people/$personId/photo'
     | '/api/people/$personId/records'
+    | '/api/people/$personId/reset-link'
     | '/dashboard/people/$personId/activity'
     | '/dashboard/people/$personId/calendar'
     | '/dashboard/people/$personId/documents'
@@ -665,6 +688,7 @@ export interface FileRouteTypes {
     | '__root__'
     | '/'
     | '/login'
+    | '/reset-password'
     | '/signup'
     | '/api/docs'
     | '/api/expenses'
@@ -713,6 +737,7 @@ export interface FileRouteTypes {
     | '/api/people/$personId/pay'
     | '/api/people/$personId/photo'
     | '/api/people/$personId/records'
+    | '/api/people/$personId/reset-link'
     | '/dashboard/people/$personId/activity'
     | '/dashboard/people/$personId/calendar'
     | '/dashboard/people/$personId/documents'
@@ -725,6 +750,7 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   LoginRoute: typeof LoginRoute
+  ResetPasswordRoute: typeof ResetPasswordRoute
   SignupRoute: typeof SignupRoute
   ApiDocsRoute: typeof ApiDocsRouteWithChildren
   ApiExpensesRoute: typeof ApiExpensesRoute
@@ -780,6 +806,13 @@ declare module '@tanstack/react-router' {
       path: '/login'
       fullPath: '/login'
       preLoaderRoute: typeof LoginRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/reset-password': {
+      id: '/reset-password'
+      path: '/reset-password'
+      fullPath: '/reset-password'
+      preLoaderRoute: typeof ResetPasswordRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/signup': {
@@ -1118,6 +1151,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPeoplePersonIdRecordsRouteImport
       parentRoute: typeof ApiPeoplePersonIdRoute
     }
+    '/api/people/$personId/reset-link': {
+      id: '/api/people/$personId/reset-link'
+      path: '/reset-link'
+      fullPath: '/api/people/$personId/reset-link'
+      preLoaderRoute: typeof ApiPeoplePersonIdResetLinkRouteImport
+      parentRoute: typeof ApiPeoplePersonIdRoute
+    }
     '/dashboard/people/$personId/': {
       id: '/dashboard/people/$personId/'
       path: '/'
@@ -1199,6 +1239,7 @@ interface ApiPeoplePersonIdRouteChildren {
   ApiPeoplePersonIdPayRoute: typeof ApiPeoplePersonIdPayRoute
   ApiPeoplePersonIdPhotoRoute: typeof ApiPeoplePersonIdPhotoRoute
   ApiPeoplePersonIdRecordsRoute: typeof ApiPeoplePersonIdRecordsRoute
+  ApiPeoplePersonIdResetLinkRoute: typeof ApiPeoplePersonIdResetLinkRoute
   ApiPeoplePersonIdFilesDocumentIdRoute: typeof ApiPeoplePersonIdFilesDocumentIdRoute
 }
 
@@ -1208,6 +1249,7 @@ const ApiPeoplePersonIdRouteChildren: ApiPeoplePersonIdRouteChildren = {
   ApiPeoplePersonIdPayRoute: ApiPeoplePersonIdPayRoute,
   ApiPeoplePersonIdPhotoRoute: ApiPeoplePersonIdPhotoRoute,
   ApiPeoplePersonIdRecordsRoute: ApiPeoplePersonIdRecordsRoute,
+  ApiPeoplePersonIdResetLinkRoute: ApiPeoplePersonIdResetLinkRoute,
   ApiPeoplePersonIdFilesDocumentIdRoute: ApiPeoplePersonIdFilesDocumentIdRoute,
 }
 
@@ -1274,6 +1316,7 @@ const DashboardPeoplePersonIdRouteWithChildren =
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   LoginRoute: LoginRoute,
+  ResetPasswordRoute: ResetPasswordRoute,
   SignupRoute: SignupRoute,
   ApiDocsRoute: ApiDocsRouteWithChildren,
   ApiExpensesRoute: ApiExpensesRoute,

@@ -31,6 +31,7 @@ import {
 import { DashboardPage } from '#/components/dashboard-page'
 import { InvitePerson } from '#/components/invite-person-dialog'
 import { PersonPay } from '#/components/person-pay'
+import { ResetLink } from '#/components/reset-link'
 import { SalaryHistory } from '#/components/salary-history'
 import { ProfileSkeleton } from '#/components/page-skeletons'
 import {
@@ -337,6 +338,12 @@ function ProfileContent({
             </div>
           </div>
           <div className="flex shrink-0 items-center gap-2">
+            {canInvite &&
+              invitation !== 'none' &&
+              (workspace.data?.role === 'owner' ||
+                invitationRole !== 'hr_admin') && (
+                <ResetLink personId={person.id} name={name} />
+              )}
             {showInvite && (
               <Button
                 className="hidden sm:inline-flex"

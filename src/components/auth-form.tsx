@@ -142,7 +142,7 @@ export function AuthForm({ mode }: { mode: 'login' | 'signup' }) {
                       className="text-sm text-muted-foreground hover:text-foreground"
                       onClick={() =>
                         setError(
-                          'Password reset is not available yet. Contact your workspace owner.',
+                          'Ask your workspace owner or HR for a password reset link.',
                         )
                       }
                     >

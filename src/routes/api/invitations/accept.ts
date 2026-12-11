@@ -42,7 +42,10 @@ export const Route = createFileRoute('/api/invitations/accept')({
           const created = await auth.api.signUpEmail({ body: { email: String(invite.email), password: body.password, name: `${invite.first_name} ${invite.last_name ?? ''}`.trim() } })
           userId = created.user.id
           newAccount = true
-        } catch {
+        } catch (error) {
+          // A refused password must say so; only a duplicate email means there is already an account.
+          const reason = (error as { body?: { code?: string; message?: string } }).body
+          if (!reason?.code?.startsWith('USER_ALREADY_EXISTS')) return apiJson({ error: reason?.message ?? 'Could not create your account. Try again.' }, 400)
           return apiJson({ error: 'An account already uses this email. Sign in, then reopen this invitation.' }, 409)
         }
       }
