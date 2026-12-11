@@ -185,9 +185,19 @@ export function RequestDialog({ data, onClose }: { data: Me; onClose: () => void
       return { month: item, total: current.wfh + current.wfhPending + adding }
     }).filter((item) => item.total > WFH_WARNING_DAYS)
     : []
-  const wfhComplete = reason.trim().length >= MIN_REASON_LENGTH && WFH_QUESTIONS.every((question) => wfhAnswerValid(question, answers[question.key].trim()))
-  const ready = dates.length > 0
-    && (type === 'wfh' ? wfhComplete : Boolean(reason.trim()) && (unpaidDays === 0 || accepted === unpaidDays))
+  // Said above the button, so a disabled Send is never a mystery; the field at fault is often scrolled out of view.
+  const missing = (() => {
+    if (!dates.length) return 'Pick the dates to send this.'
+    if (type === 'wfh') {
+      const short = MIN_REASON_LENGTH - reason.trim().length
+      if (short > 0) return `Add ${short} more ${short === 1 ? 'character' : 'characters'} to “Why do you need to work from home?”`
+      const open = WFH_QUESTIONS.find((question) => !wfhAnswerValid(question, answers[question.key].trim()))
+      return open ? `Complete your answer to “${open.label}”` : ''
+    }
+    if (!reason.trim()) return 'Add a reason to send this.'
+    return unpaidDays > 0 && accepted !== unpaidDays ? 'Tick the box to accept the salary deduction.' : ''
+  })()
+  const ready = !missing
 
   function send(event: React.FormEvent) {
     event.preventDefault()
@@ -279,9 +289,10 @@ export function RequestDialog({ data, onClose }: { data: Me; onClose: () => void
                 )}
                 {action.isError && <p role="alert" className="text-sm text-destructive">{action.error.message}</p>}
               </DialogPanel>
+              {missing && <p id="request-missing" role="status" className="px-6 py-2 text-sm text-amber-600 dark:text-amber-400">{missing}</p>}
               <DialogFooter>
                 <DialogClose render={<Button variant="ghost" />}>Cancel</DialogClose>
-                <Button type="submit" loading={action.isPending} disabled={!ready}>{unpaidDays > 0 ? `Send request (${days(unpaidDays)} unpaid)` : 'Send request'}</Button>
+                <Button type="submit" loading={action.isPending} disabled={!ready} aria-describedby={missing ? 'request-missing' : undefined}>{unpaidDays > 0 ? `Send request (${days(unpaidDays)} unpaid)` : 'Send request'}</Button>
               </DialogFooter>
             </form>
           </>
