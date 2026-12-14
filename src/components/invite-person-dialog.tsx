@@ -49,13 +49,14 @@ export function InvitePerson({
     chosenRole ?? (isOwner && previousRole ? previousRole : 'employee')
   const again = invitation === 'pending' || invitation === 'expired'
   const missingEmail = person.personal_email === null
+  const [preset, setPreset] = useState<'limited' | 'full'>('limited')
   const [copied, setCopied] = useState(false)
   const invite = useMutation({
     mutationFn: async () => {
       const response = await fetch('/api/invitations', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ personId: person.id, role }),
+        body: JSON.stringify({ personId: person.id, role, preset }),
       })
       const payload = (await response.json()) as {
         url?: string
@@ -123,6 +124,30 @@ export function InvitePerson({
               )}
             </NativeSelect>
           </Field>
+          {role === 'hr_admin' && (
+            <Field>
+              <FieldLabel>What can they see?</FieldLabel>
+              <NativeSelect
+                className="w-full"
+                value={preset}
+                onChange={(event) =>
+                  setPreset(event.target.value as 'limited' | 'full')
+                }
+              >
+                <NativeSelectOption value="limited">
+                  HR without finance and private details
+                </NativeSelectOption>
+                <NativeSelectOption value="full">
+                  Full HR access
+                </NativeSelectOption>
+              </NativeSelect>
+              <p className="text-xs leading-5 text-muted-foreground">
+                {preset === 'limited'
+                  ? 'They see each person’s role, level, department, manager, emails and phone. They do not see address, notes, documents, pay history, payroll or expenses, or activity written by others.'
+                  : 'They see everything their role permissions allow.'}
+              </p>
+            </Field>
+          )}
           <p className="text-xs leading-5 text-muted-foreground">
             Their role controls which areas they can read or change. The owner
             can edit permissions in Settings.

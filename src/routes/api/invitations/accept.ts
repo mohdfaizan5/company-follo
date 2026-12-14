@@ -52,10 +52,10 @@ export const Route = createFileRoute('/api/invitations/accept')({
       const claimed = (await sql`WITH claimed AS (
           UPDATE person_invitations SET accepted_at = now(), accepted_by_user_id = ${userId}
           WHERE id = ${invite.id} AND token_hash = ${tokenHash} AND accepted_at IS NULL AND expires_at > now()
-          RETURNING organization_id, role
+          RETURNING organization_id, role, access_limits
         ), membership AS (
-          INSERT INTO organization_memberships (organization_id, app_user_id, role)
-          SELECT organization_id, ${userId}, role FROM claimed
+          INSERT INTO organization_memberships (organization_id, app_user_id, role, access_limits)
+          SELECT organization_id, ${userId}, role, access_limits FROM claimed
           ON CONFLICT (organization_id, app_user_id) DO NOTHING
           RETURNING organization_id
         ) SELECT organization_id FROM claimed`).at(0)

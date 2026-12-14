@@ -19,6 +19,36 @@ export function defaultPermission(role: string, resource: AccessResource) {
   return { read: resource === 'overview', write: false }
 }
 
+/** Per-member limits stored on the membership, applied on top of the role rules. Owners are never limited. */
+export type AccessLimits = {
+  /** false hides payroll and expenses. */
+  finance?: boolean
+  /** false hides address, notes, documents and pay history on a person. */
+  sensitive?: boolean
+  /** 'own' shows only the activity entries this member wrote. */
+  activity?: 'all' | 'own'
+}
+
+export const ACCESS_PRESETS = {
+  full: {},
+  limited: { finance: false, sensitive: false, activity: 'own' },
+} as const satisfies Record<string, AccessLimits>
+export type AccessPreset = keyof typeof ACCESS_PRESETS
+
+export function parseAccessLimits(
+  role: string,
+  raw: unknown,
+): Required<AccessLimits> {
+  const open = { finance: true, sensitive: true, activity: 'all' } as const
+  if (role === 'owner' || !raw || typeof raw !== 'object') return open
+  const value = raw as AccessLimits
+  return {
+    finance: value.finance !== false,
+    sensitive: value.sensitive !== false,
+    activity: value.activity === 'own' ? 'own' : 'all',
+  }
+}
+
 export function apiJson(data: unknown, status = 200) {
   return Response.json(data, { status })
 }
@@ -32,7 +62,7 @@ export async function requireHrWorkspace(request: Request) {
   const company = (
     await sql`
     SELECT c.id AS company_id, c.organization_id, c.name AS company_name,
-           c.public_slug, m.id AS membership_id, m.role,
+           c.public_slug, m.id AS membership_id, m.role, m.access_limits,
            (SELECT COALESCE(json_agg(json_build_object('resource', p.resource, 'can_read', p.can_read, 'can_write', p.can_write)), '[]'::json)
              FROM company_role_permissions p WHERE p.company_id = c.id AND p.role = m.role) AS rules
     FROM organization_memberships m
@@ -54,6 +84,11 @@ export async function hasCompanyPermission(
   action: AccessAction,
 ) {
   if (scope.company.role === 'owner') return true
+  if (
+    (resource === 'payroll' || resource === 'expenses') &&
+    !accessLimits(scope).finance
+  )
+    return false
   const rules = scope.company.rules as {
     resource: string
     can_read: boolean
@@ -63,6 +98,16 @@ export async function hasCompanyPermission(
   return rule
     ? Boolean(action === 'read' ? rule.can_read : rule.can_write)
     : defaultPermission(String(scope.company.role), resource)[action]
+}
+
+export function accessLimits(scope: {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  company: Record<string, any>
+}) {
+  return parseAccessLimits(
+    String(scope.company.role),
+    scope.company.access_limits,
+  )
 }
 
 export async function requireCompanyAccess(
@@ -77,7 +122,7 @@ export async function requireCompanyAccess(
   if (!sql) return { error: apiJson({ error: 'Database unavailable.' }, 503) }
   const company = (
     await sql`SELECT c.id AS company_id, c.organization_id, c.name AS company_name, c.public_slug,
-    m.id AS membership_id, m.role,
+    m.id AS membership_id, m.role, m.access_limits,
     (SELECT COALESCE(json_agg(json_build_object('resource', p.resource, 'can_read', p.can_read, 'can_write', p.can_write)), '[]'::json)
              FROM company_role_permissions p WHERE p.company_id = c.id AND p.role = m.role) AS rules
     FROM organization_memberships m JOIN companies c ON c.organization_id = m.organization_id

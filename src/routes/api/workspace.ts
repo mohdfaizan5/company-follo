@@ -1,7 +1,7 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { auth } from '#/lib/auth'
 import { getClient } from '#/db'
-import { ACCESS_RESOURCES, defaultPermission, requireHrWorkspace } from '#/lib/server-workspace'
+import { ACCESS_RESOURCES, defaultPermission, parseAccessLimits, requireHrWorkspace } from '#/lib/server-workspace'
 
 function json(data: unknown, status = 200) {
   return new Response(JSON.stringify(data), {
@@ -27,7 +27,7 @@ export const Route = createFileRoute('/api/workspace')({
         const workspace = (await sql`
           SELECT o.id AS organization_id, o.name AS organization_name,
                  c.id AS company_id, c.name AS company_name, c.default_currency, c.working_days, c.logo_url,
-                 m.role,
+                 m.role, m.access_limits,
                  (SELECT COALESCE(json_agg(json_build_object('resource', p.resource, 'can_read', p.can_read, 'can_write', p.can_write)), '[]'::json)
                    FROM company_role_permissions p WHERE p.company_id = c.id AND p.role = m.role) AS rules
           FROM organization_memberships m
@@ -39,13 +39,15 @@ export const Route = createFileRoute('/api/workspace')({
         `).at(0)
 
         if (!workspace) return json({ workspace: null })
-        const { rules: rows, ...rest } = workspace as typeof workspace & { rules: { resource: string; can_read: boolean; can_write: boolean }[] }
+        const { rules: rows, access_limits: rawLimits, ...rest } = workspace as typeof workspace & { access_limits: unknown; rules: { resource: string; can_read: boolean; can_write: boolean }[] }
+        const limits = parseAccessLimits(String(workspace.role), rawLimits)
         const permissions = Object.fromEntries(ACCESS_RESOURCES.map((resource) => {
+          if (!limits.finance && (resource === 'payroll' || resource === 'expenses')) return [resource, { read: false, write: false }]
           const rule = rows.find((row) => row.resource === resource)
           const fallback = defaultPermission(String(workspace.role), resource)
           return [resource, { read: rule ? Boolean(rule.can_read) : fallback.read, write: rule ? Boolean(rule.can_write) : fallback.write }]
         }))
-        return json({ workspace: { ...rest, permissions } })
+        return json({ workspace: { ...rest, permissions, limits } })
       },
       PATCH: async ({ request }) => {
         const scope = await requireHrWorkspace(request)

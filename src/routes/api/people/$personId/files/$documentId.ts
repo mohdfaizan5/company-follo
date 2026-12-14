@@ -1,11 +1,12 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { UTApi } from 'uploadthing/server'
-import { apiJson, requireCompanyAccess, validUuid } from '#/lib/server-workspace'
+import { accessLimits, apiJson, requireCompanyAccess, validUuid } from '#/lib/server-workspace'
 
 export const Route = createFileRoute('/api/people/$personId/files/$documentId')({
   server: { handlers: { GET: async ({ request, params }) => {
     const scope = await requireCompanyAccess(request, 'people', 'read')
     if ('error' in scope) return scope.error
+    if (!accessLimits(scope).sensitive) return apiJson({ error: 'You do not have access to documents.' }, 403)
     if (!validUuid(params.personId) || !validUuid(params.documentId)) return apiJson({ error: 'File not found.' }, 404)
     const document = (await scope.sql`
       SELECT d.file_key FROM documents d JOIN employments e ON e.person_id = d.person_id
@@ -18,6 +19,7 @@ export const Route = createFileRoute('/api/people/$personId/files/$documentId')(
   }, PATCH: async ({ request, params }) => {
     const scope = await requireCompanyAccess(request, 'people', 'write')
     if ('error' in scope) return scope.error
+    if (!accessLimits(scope).sensitive) return apiJson({ error: 'You do not have access to documents.' }, 403)
     if (!validUuid(params.personId) || !validUuid(params.documentId)) return apiJson({ error: 'File not found.' }, 404)
     const body = await request.json().catch(() => null) as { displayName?: string } | null
     const displayName = body?.displayName?.trim().slice(0, 120)

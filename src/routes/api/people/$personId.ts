@@ -1,9 +1,26 @@
 import { createFileRoute } from '@tanstack/react-router'
 import {
+  accessLimits,
   hasCompanyPermission,
   requireCompanyAccess,
 } from '#/lib/server-workspace'
 import { withoutPayChanges } from '#/lib/pay'
+
+/** Profile fields a limited member must not see, even inside the activity history. */
+const SENSITIVE_FIELDS = ['address', 'notes']
+
+function withoutSensitiveChanges<T extends { changes: unknown }>(
+  activity: T[],
+) {
+  return activity.flatMap((entry) => {
+    const fields = Object.entries(
+      (entry.changes ?? {}) as Record<string, unknown>,
+    )
+    const kept = fields.filter(([field]) => !SENSITIVE_FIELDS.includes(field))
+    if (kept.length === fields.length) return [entry]
+    return kept.length ? [{ ...entry, changes: Object.fromEntries(kept) }] : []
+  })
+}
 
 function json(data: unknown, status = 200) {
   return new Response(JSON.stringify(data), {
@@ -38,6 +55,8 @@ export const Route = createFileRoute('/api/people/$personId')({
         `
         ).at(0)
         if (!person) return json({ error: 'Person not found.' }, 404)
+        const limits = accessLimits(scope)
+        const sensitiveAllowed = limits.sensitive
         const [payrollAllowed, expensesAllowed] = await Promise.all([
           hasCompanyPermission(scope, 'payroll', 'read'),
           hasCompanyPermission(scope, 'expenses', 'read'),
@@ -53,11 +72,15 @@ export const Route = createFileRoute('/api/people/$personId')({
             expensesAllowed
               ? sql`SELECT id, label, amount, currency, incurred_on::text AS incurred_on, notes FROM expenses WHERE employment_id = ${person.employment_id} ORDER BY incurred_on DESC`
               : Promise.resolve([]),
-            sql`SELECT id, kind, file_name, display_name, created_at FROM documents WHERE person_id = ${person.id} AND organization_id = ${person.organization_id} ORDER BY created_at DESC`,
+            sensitiveAllowed
+              ? sql`SELECT id, kind, file_name, display_name, created_at FROM documents WHERE person_id = ${person.id} AND organization_id = ${person.organization_id} ORDER BY created_at DESC`
+              : Promise.resolve([]),
             sql`SELECT a.id, a.kind, a.summary, a.changes, a.created_at, COALESCE(NULLIF(u.name, ''), u.email) AS actor_name
               FROM person_activity a LEFT JOIN organization_memberships m ON m.id = a.actor_membership_id
               LEFT JOIN "user" u ON u.id = m.app_user_id
-              WHERE a.person_id = ${person.id} ORDER BY a.created_at DESC LIMIT 50`,
+              WHERE a.person_id = ${person.id}
+                AND (${limits.activity === 'all'}::boolean OR a.actor_membership_id = ${scope.company.membership_id}::uuid)
+              ORDER BY a.created_at DESC LIMIT 50`,
           ])
         const canWritePeople = await hasCompanyPermission(
           scope,
@@ -74,20 +97,30 @@ export const Route = createFileRoute('/api/people/$personId')({
             : new Date(invitationRow.expires_at) < new Date()
               ? 'expired'
               : 'pending'
+        const visibleActivity = (
+          payrollAllowed
+            ? activity
+            : withoutPayChanges(activity as { changes: unknown }[])
+        ) as { changes: unknown }[]
         return json({
-          person,
+          person: sensitiveAllowed
+            ? person
+            : { ...person, address: null, notes: null },
           invitation,
           invitationRole: invitationRow?.role ?? null,
           compensation,
           payments,
           expenses,
           documents,
-          activity: payrollAllowed
-            ? activity
-            : withoutPayChanges(activity as { changes: unknown }[]),
+          activity: sensitiveAllowed
+            ? visibleActivity
+            : withoutSensitiveChanges(visibleActivity),
           uploadsEnabled:
-            Boolean(process.env.UPLOADTHING_TOKEN) && canWritePeople,
+            Boolean(process.env.UPLOADTHING_TOKEN) &&
+            canWritePeople &&
+            sensitiveAllowed,
           canWritePeople,
+          sensitiveAllowed,
           payrollAllowed,
           expensesAllowed,
         })
@@ -176,6 +209,14 @@ export const Route = createFileRoute('/api/people/$personId')({
           }
           await sql`UPDATE employments SET manager_employment_id = ${managerId}::uuid, updated_at = now() WHERE id = ${person.employment_id}`
         }
+        // A limited member never sees address or notes, so their form cannot send them: keep what is stored.
+        const sensitiveAllowed = accessLimits(scope).sensitive
+        const address = sensitiveAllowed
+          ? body.address?.trim() || null
+          : ((person.address as string | null) ?? null)
+        const notes = sensitiveAllowed
+          ? body.notes?.trim() || null
+          : ((person.notes as string | null) ?? null)
         const [firstName, ...lastName] = name.split(/\s+/)
         const next = {
           name,
@@ -184,8 +225,8 @@ export const Route = createFileRoute('/api/people/$personId')({
           email,
           phone: body.phone?.trim() || null,
           personalEmail,
-          address: body.address?.trim() || null,
-          notes: body.notes?.trim() || null,
+          address,
+          notes,
           department: body.department?.trim() || null,
           level: body.level?.trim() || null,
           startDate: body.startDate,
@@ -230,8 +271,8 @@ export const Route = createFileRoute('/api/people/$personId')({
           await sql`
             WITH updated_person AS (
               UPDATE people SET first_name = ${firstName}, last_name = ${lastName.join(' ') || null}, nickname = ${next.nickname},
-                work_email = ${email}, phone_number = ${body.phone?.trim() || null}, personal_email = ${personalEmail}, address = ${body.address?.trim() || null},
-                notes = ${body.notes?.trim() || null}, updated_at = now()
+                work_email = ${email}, phone_number = ${body.phone?.trim() || null}, personal_email = ${personalEmail}, address = ${address},
+                notes = ${notes}, updated_at = now()
               WHERE id = ${person.id} RETURNING id
             ), updated_employment AS (
               UPDATE employments SET title = ${title}, department = ${body.department?.trim() || null},
@@ -239,9 +280,12 @@ export const Route = createFileRoute('/api/people/$personId')({
               WHERE id = ${person.employment_id} RETURNING id
             ) SELECT updated_person.id FROM updated_person, updated_employment
           `
-          if (Object.keys(changes).length) {
+          const changedCount = Object.keys(changes).length
+          if (changedCount) {
+            // The summary is built here: a ${} inside a quoted SQL literal is not a bindable parameter.
+            const summary = `Updated ${changedCount} profile field${changedCount === 1 ? '' : 's'}`
             await sql`INSERT INTO person_activity (person_id, organization_id, actor_membership_id, kind, summary, changes)
-              VALUES (${person.id}, ${scope.company.organization_id}, ${scope.company.membership_id}, 'changed', 'Updated ${Object.keys(changes).length} profile field${Object.keys(changes).length === 1 ? '' : 's'}', ${JSON.stringify(changes)}::jsonb)`
+              VALUES (${person.id}, ${scope.company.organization_id}, ${scope.company.membership_id}, 'changed', ${summary}, ${JSON.stringify(changes)}::jsonb)`
           }
           return json({ ok: true })
         } catch (error) {

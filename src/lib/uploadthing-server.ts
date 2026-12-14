@@ -2,16 +2,17 @@ import { createUploadthing, UploadThingError } from 'uploadthing/server'
 import type { FileRouter } from 'uploadthing/server'
 import { z } from 'zod'
 import { getClient } from '#/db'
-import { requireCompanyAccess, requireHrWorkspace, validUuid } from '#/lib/server-workspace'
+import { accessLimits, requireCompanyAccess, requireHrWorkspace, validUuid } from '#/lib/server-workspace'
 
 const f = createUploadthing()
 // UploadThing's free plan rejects private files. Employee documents are only ever linked through
 // /api/people/:id/files/:id, which checks permissions and redirects to a short-lived signed URL.
 // Set UPLOADTHING_PRIVATE_FILES=true on a paid plan to also make the raw file URLs private.
 const documentAcl = process.env.UPLOADTHING_PRIVATE_FILES === 'true' ? 'private' : 'public-read'
-async function personScope(request: Request, personId: string) {
+async function personScope(request: Request, personId: string, documents = false) {
   const scope = await requireCompanyAccess(request, 'people', 'write')
   if ('error' in scope || !validUuid(personId)) throw new UploadThingError('Unauthorized')
+  if (documents && !accessLimits(scope).sensitive) throw new UploadThingError('You do not have access to documents')
   const person = (await scope.sql`
     SELECT p.id FROM people p JOIN employments e ON e.person_id = p.id
     WHERE p.id = ${personId}::uuid AND e.company_id = ${scope.company.company_id}
@@ -44,7 +45,7 @@ export const uploadRouter = {
     }),
   employeeDocument: f({ pdf: { maxFileSize: '16MB', maxFileCount: 1, acl: documentAcl }, image: { maxFileSize: '8MB', maxFileCount: 1, acl: documentAcl } }, { awaitServerData: true })
     .input(z.object({ personId: z.uuid(), displayName: z.string().trim().min(1).max(120), kind: z.enum(['offer_letter', 'employment_document', 'identity', 'other']) }))
-    .middleware(async ({ req, input }) => ({ ...await personScope(req, input.personId), displayName: input.displayName, kind: input.kind }))
+    .middleware(async ({ req, input }) => ({ ...await personScope(req, input.personId, true), displayName: input.displayName, kind: input.kind }))
     .onUploadComplete(async ({ file, metadata }) => {
       const sql = await getClient()
       if (!sql) throw new UploadThingError('Database unavailable')

@@ -180,6 +180,7 @@ function ProfileContent({
     activity,
     uploadsEnabled,
     canWritePeople,
+    sensitiveAllowed,
     payrollAllowed,
     expensesAllowed,
   } = profile.data
@@ -495,30 +496,34 @@ function ProfileContent({
               <HouseIcon aria-hidden="true" />
               Overview
             </TabsTab>
-            <TabsTab
-              value="records"
-              render={
-                <Link
-                  to="/dashboard/people/$personId/records"
-                  params={{ personId }}
-                />
-              }
-            >
-              <PanelsTopLeftIcon aria-hidden="true" />
-              Records
-            </TabsTab>
-            <TabsTab
-              value="documents"
-              render={
-                <Link
-                  to="/dashboard/people/$personId/documents"
-                  params={{ personId }}
-                />
-              }
-            >
-              <FileText aria-hidden="true" />
-              Documents
-            </TabsTab>
+            {(payrollAllowed || expensesAllowed || sensitiveAllowed) && (
+              <TabsTab
+                value="records"
+                render={
+                  <Link
+                    to="/dashboard/people/$personId/records"
+                    params={{ personId }}
+                  />
+                }
+              >
+                <PanelsTopLeftIcon aria-hidden="true" />
+                Records
+              </TabsTab>
+            )}
+            {sensitiveAllowed && (
+              <TabsTab
+                value="documents"
+                render={
+                  <Link
+                    to="/dashboard/people/$personId/documents"
+                    params={{ personId }}
+                  />
+                }
+              >
+                <FileText aria-hidden="true" />
+                Documents
+              </TabsTab>
+            )}
             <TabsTab
               value="calendar"
               render={
@@ -558,7 +563,7 @@ function ProfileContent({
             <div className="flex min-w-0 flex-col gap-8">
               {/* Setup checklist: progress bar + chips for each missing detail; opens Edit details */}
               {section === 'overview' && canEdit && (
-                <SetupChecklist person={person} />
+                <SetupChecklist person={person} sensitive={sensitiveAllowed} />
               )}
 
               {/* Records: compensation, payments, expenses */}
@@ -704,7 +709,7 @@ function ProfileContent({
               )}
 
               {/* Documents: existing files, then the dropzone + name/type/upload row */}
-              {section === 'documents' && (
+              {section === 'documents' && sensitiveAllowed && (
                 <section className="flex flex-col gap-3">
                   <div className="flex items-baseline justify-between gap-3 px-1">
                     <h2 className="font-heading text-base font-semibold">
@@ -772,7 +777,7 @@ function ProfileContent({
                 <OverviewCards
                   person={person}
                   invitation={invitation}
-                  documents={documents.length}
+                  documents={sensitiveAllowed ? documents.length : null}
                   compensation={compensation.length}
                   payments={payments.length}
                   expenses={expenses.length}
@@ -782,7 +787,8 @@ function ProfileContent({
                 <PersonPay
                   personId={person.id}
                   canWrite={
-                    !former && Boolean(workspace.data?.permissions.payroll.write)
+                    !former &&
+                    Boolean(workspace.data?.permissions.payroll.write)
                   }
                   salaryAction={
                     <AddRecord
@@ -802,7 +808,7 @@ function ProfileContent({
                   today={new Date().toISOString().slice(0, 10)}
                 />
               )}
-              {section === 'records' && (
+              {section === 'records' && sensitiveAllowed && (
                 <NotesCard person={person} canWrite={canEdit} />
               )}
               {section === 'calendar' && <PersonCalendar person={person} />}
@@ -816,6 +822,7 @@ function ProfileContent({
                 invitation={invitation}
                 canWrite={canEdit}
                 canInvite={canInvite}
+                sensitive={sensitiveAllowed}
                 onInvite={() => setInviteOpen(true)}
               />
             )}
@@ -848,7 +855,13 @@ function ProfileContent({
 }
 
 /** Card with a progress bar and a dashed chip per missing detail. Dismissal is remembered per person in this browser. */
-function SetupChecklist({ person }: { person: Profile['person'] }) {
+function SetupChecklist({
+  person,
+  sensitive,
+}: {
+  person: Profile['person']
+  sensitive: boolean
+}) {
   const storageKey = `profile-checklist-dismissed:${person.id}`
   const [dismissed, setDismissed] = useState(false)
   useEffect(() => {
@@ -867,7 +880,7 @@ function SetupChecklist({ person }: { person: Profile['person'] }) {
     { label: 'Department', done: Boolean(person.department) },
     { label: 'Level', done: Boolean(person.level) },
     { label: 'Phone', done: Boolean(person.phone_number) },
-    { label: 'Address', done: Boolean(person.address) },
+    ...(sensitive ? [{ label: 'Address', done: Boolean(person.address) }] : []),
   ]
   const missing = fields.filter((field) => !field.done)
   if (dismissed || !missing.length) return null
@@ -1219,7 +1232,7 @@ function OverviewCards({
 }: {
   person: Profile['person']
   invitation: Invitation
-  documents: number
+  documents: number | null
   compensation: number
   payments: number
   expenses: number
@@ -1230,14 +1243,18 @@ function OverviewCards({
   const items = [
     { label: 'Reports to', value: manager },
     { label: 'Access', value: invitationLabel[invitation] },
-    {
-      label: 'Documents',
-      value: documents ? `${documents} on file` : 'None yet',
-    },
-    {
-      label: 'Financial records',
-      value: `${compensation} compensation · ${payments} payments · ${expenses} expenses`,
-    },
+    ...(documents === null
+      ? []
+      : [
+          {
+            label: 'Documents',
+            value: documents ? `${documents} on file` : 'None yet',
+          },
+          {
+            label: 'Financial records',
+            value: `${compensation} compensation · ${payments} payments · ${expenses} expenses`,
+          },
+        ]),
   ]
   return (
     <section className="flex flex-col gap-3">
@@ -1535,6 +1552,7 @@ function DetailsCard({
   invitation,
   canWrite,
   canInvite,
+  sensitive,
   onInvite,
 }: {
   person: Profile['person']
@@ -1542,6 +1560,7 @@ function DetailsCard({
   invitation: Invitation
   canWrite: boolean
   canInvite: boolean
+  sensitive: boolean
   onInvite: () => void
 }) {
   return (
@@ -1609,13 +1628,15 @@ function DetailsCard({
             <AddAction canWrite={canWrite} personId={person.id} />
           )}
         </DetailRow>
-        <DetailRow label="Address">
-          {person.address ? (
-            <span className="min-w-0 break-words">{person.address}</span>
-          ) : (
-            <AddAction canWrite={canWrite} personId={person.id} />
-          )}
-        </DetailRow>
+        {sensitive && (
+          <DetailRow label="Address">
+            {person.address ? (
+              <span className="min-w-0 break-words">{person.address}</span>
+            ) : (
+              <AddAction canWrite={canWrite} personId={person.id} />
+            )}
+          </DetailRow>
+        )}
       </DetailGroup>
       <Separator />
       <DetailGroup title="Access">
