@@ -10,6 +10,14 @@ export type Workspace = {
   working_days: number[]
   logo_url?: string | null
   role: 'owner' | 'hr_admin' | 'employee'
+  /** Per-member limits set by the owner. Missing means no extra limits. */
+  limits?: {
+    finance: boolean
+    sensitive: boolean
+    activity: 'all' | 'own'
+    company: boolean
+    offboarding: boolean
+  }
   permissions: Record<
     | 'overview'
     | 'people'

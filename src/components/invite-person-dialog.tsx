@@ -107,23 +107,32 @@ export function InvitePerson({
           </DialogDescription>
         </DialogHeader>
         <DialogPanel className="flex flex-col gap-4">
-          <Field>
-            <FieldLabel>Access role</FieldLabel>
-            <NativeSelect
-              className="w-full"
-              value={role}
-              onChange={(event) =>
-                setRole(event.target.value as 'employee' | 'hr_admin')
-              }
-            >
-              <NativeSelectOption value="employee">Employee</NativeSelectOption>
-              {isOwner && (
-                <NativeSelectOption value="hr_admin">
-                  HR admin
+          {isOwner ? (
+            <Field>
+              <FieldLabel>Access role</FieldLabel>
+              <NativeSelect
+                className="w-full"
+                value={role}
+                onChange={(event) =>
+                  setRole(event.target.value as 'employee' | 'hr_admin')
+                }
+              >
+                <NativeSelectOption value="employee">
+                  Employee
                 </NativeSelectOption>
-              )}
-            </NativeSelect>
-          </Field>
+                {isOwner && (
+                  <NativeSelectOption value="hr_admin">
+                    HR admin
+                  </NativeSelectOption>
+                )}
+              </NativeSelect>
+            </Field>
+          ) : (
+            <p className="text-sm">
+              They will join as an <strong>employee</strong>: their own profile,
+              leave and company docs.
+            </p>
+          )}
           {role === 'hr_admin' && (
             <Field>
               <FieldLabel>What can they see?</FieldLabel>
@@ -143,12 +152,15 @@ export function InvitePerson({
               </NativeSelect>
               <p className="text-xs leading-5 text-muted-foreground">
                 {preset === 'limited'
-                  ? 'They see each person’s role, level, department, manager, emails and phone. They do not see address, notes, documents, pay history, payroll or expenses, or activity written by others.'
+                  ? 'They see each person’s role, level, department, manager, emails and phone. They do not see address, notes, documents, pay history, payroll or expenses, or activity written by others. They cannot change company settings or let people go. You can change any of this later in Settings.'
                   : 'They see everything their role permissions allow.'}
               </p>
             </Field>
           )}
-          <p className="text-xs leading-5 text-muted-foreground">
+          <p
+            hidden={!isOwner}
+            className="text-xs leading-5 text-muted-foreground"
+          >
             Their role controls which areas they can read or change. The owner
             can edit permissions in Settings.
           </p>

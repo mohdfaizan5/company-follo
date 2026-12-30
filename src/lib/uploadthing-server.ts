@@ -25,7 +25,7 @@ export const uploadRouter = {
   companyLogo: f({ image: { maxFileSize: '4MB', maxFileCount: 1, acl: 'public-read' } }, { awaitServerData: true })
     .middleware(async ({ req }) => {
       const scope = await requireHrWorkspace(req)
-      if ('error' in scope) throw new UploadThingError('Only the owner or HR can change the company logo')
+      if ('error' in scope || !accessLimits(scope).company) throw new UploadThingError('Only the owner can change the company logo')
       return { companyId: String(scope.company.company_id) }
     })
     .onUploadComplete(async ({ file, metadata }) => {

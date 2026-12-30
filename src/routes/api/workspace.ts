@@ -1,7 +1,7 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { auth } from '#/lib/auth'
 import { getClient } from '#/db'
-import { ACCESS_RESOURCES, defaultPermission, parseAccessLimits, requireHrWorkspace } from '#/lib/server-workspace'
+import { ACCESS_RESOURCES, accessLimits, defaultPermission, parseAccessLimits, requireHrWorkspace } from '#/lib/server-workspace'
 
 function json(data: unknown, status = 200) {
   return new Response(JSON.stringify(data), {
@@ -52,6 +52,7 @@ export const Route = createFileRoute('/api/workspace')({
       PATCH: async ({ request }) => {
         const scope = await requireHrWorkspace(request)
         if ('error' in scope) return scope.error
+        if (!accessLimits(scope).company) return json({ error: 'Only the owner can change company settings.' }, 403)
         const body = await request.json().catch(() => null) as { workingDays?: unknown } | null
         const days = Array.isArray(body?.workingDays) ? [...new Set(body.workingDays)].filter((day): day is number => Number.isInteger(day) && day >= 0 && day <= 6).sort() : null
         if (!days?.length) return json({ error: 'Choose at least one working day.' }, 400)
@@ -61,6 +62,7 @@ export const Route = createFileRoute('/api/workspace')({
       DELETE: async ({ request }) => {
         const scope = await requireHrWorkspace(request)
         if ('error' in scope) return scope.error
+        if (!accessLimits(scope).company) return json({ error: 'Only the owner can change company settings.' }, 403)
         await scope.sql`UPDATE companies SET logo_url = NULL, logo_file_key = NULL, updated_at = now() WHERE id = ${scope.company.company_id}`
         return json({ ok: true })
       },

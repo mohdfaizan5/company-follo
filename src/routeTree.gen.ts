@@ -17,6 +17,7 @@ import { Route as ApiDocsRouteImport } from './routes/api/docs'
 import { Route as ApiExpensesRouteImport } from './routes/api/expenses'
 import { Route as ApiInvitationsRouteImport } from './routes/api/invitations'
 import { Route as ApiMeRouteImport } from './routes/api/me'
+import { Route as ApiMembersRouteImport } from './routes/api/members'
 import { Route as ApiOverviewRouteImport } from './routes/api/overview'
 import { Route as ApiPaymentsRouteImport } from './routes/api/payments'
 import { Route as ApiPeopleRouteImport } from './routes/api/people'
@@ -107,6 +108,11 @@ const ApiInvitationsRoute = ApiInvitationsRouteImport.update({
 const ApiMeRoute = ApiMeRouteImport.update({
   id: '/api/me',
   path: '/api/me',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiMembersRoute = ApiMembersRouteImport.update({
+  id: '/api/members',
+  path: '/api/members',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiOverviewRoute = ApiOverviewRouteImport.update({
@@ -388,6 +394,7 @@ export interface FileRoutesByFullPath {
   '/api/expenses': typeof ApiExpensesRoute
   '/api/invitations': typeof ApiInvitationsRouteWithChildren
   '/api/me': typeof ApiMeRoute
+  '/api/members': typeof ApiMembersRoute
   '/api/overview': typeof ApiOverviewRoute
   '/api/payments': typeof ApiPaymentsRoute
   '/api/people': typeof ApiPeopleRouteWithChildren
@@ -449,6 +456,7 @@ export interface FileRoutesByTo {
   '/api/expenses': typeof ApiExpensesRoute
   '/api/invitations': typeof ApiInvitationsRouteWithChildren
   '/api/me': typeof ApiMeRoute
+  '/api/members': typeof ApiMembersRoute
   '/api/overview': typeof ApiOverviewRoute
   '/api/payments': typeof ApiPaymentsRoute
   '/api/people': typeof ApiPeopleRouteWithChildren
@@ -510,6 +518,7 @@ export interface FileRoutesById {
   '/api/expenses': typeof ApiExpensesRoute
   '/api/invitations': typeof ApiInvitationsRouteWithChildren
   '/api/me': typeof ApiMeRoute
+  '/api/members': typeof ApiMembersRoute
   '/api/overview': typeof ApiOverviewRoute
   '/api/payments': typeof ApiPaymentsRoute
   '/api/people': typeof ApiPeopleRouteWithChildren
@@ -573,6 +582,7 @@ export interface FileRouteTypes {
     | '/api/expenses'
     | '/api/invitations'
     | '/api/me'
+    | '/api/members'
     | '/api/overview'
     | '/api/payments'
     | '/api/people'
@@ -634,6 +644,7 @@ export interface FileRouteTypes {
     | '/api/expenses'
     | '/api/invitations'
     | '/api/me'
+    | '/api/members'
     | '/api/overview'
     | '/api/payments'
     | '/api/people'
@@ -694,6 +705,7 @@ export interface FileRouteTypes {
     | '/api/expenses'
     | '/api/invitations'
     | '/api/me'
+    | '/api/members'
     | '/api/overview'
     | '/api/payments'
     | '/api/people'
@@ -756,6 +768,7 @@ export interface RootRouteChildren {
   ApiExpensesRoute: typeof ApiExpensesRoute
   ApiInvitationsRoute: typeof ApiInvitationsRouteWithChildren
   ApiMeRoute: typeof ApiMeRoute
+  ApiMembersRoute: typeof ApiMembersRoute
   ApiOverviewRoute: typeof ApiOverviewRoute
   ApiPaymentsRoute: typeof ApiPaymentsRoute
   ApiPeopleRoute: typeof ApiPeopleRouteWithChildren
@@ -848,6 +861,13 @@ declare module '@tanstack/react-router' {
       path: '/api/me'
       fullPath: '/api/me'
       preLoaderRoute: typeof ApiMeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/members': {
+      id: '/api/members'
+      path: '/api/members'
+      fullPath: '/api/members'
+      preLoaderRoute: typeof ApiMembersRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/overview': {
@@ -1322,6 +1342,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiExpensesRoute: ApiExpensesRoute,
   ApiInvitationsRoute: ApiInvitationsRouteWithChildren,
   ApiMeRoute: ApiMeRoute,
+  ApiMembersRoute: ApiMembersRoute,
   ApiOverviewRoute: ApiOverviewRoute,
   ApiPaymentsRoute: ApiPaymentsRoute,
   ApiPeopleRoute: ApiPeopleRouteWithChildren,

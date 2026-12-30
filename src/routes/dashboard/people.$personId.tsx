@@ -197,7 +197,11 @@ function ProfileContent({
   const former = person.status === 'ended'
   // A former person's record is kept as it was; only Rehire and permanent delete change it.
   const canEdit = canWritePeople && !former
-  const canManage = canWritePeople && workspace.data?.role !== 'employee'
+  // Letting people go (and rehiring) is a separate limit the owner can switch off per HR admin.
+  const canManage =
+    canWritePeople &&
+    workspace.data?.role !== 'employee' &&
+    (workspace.data?.limits?.offboarding ?? true)
   const canInvite = canEdit && workspace.data?.role !== 'employee'
   const showInvite = canInvite && invitation !== 'accepted'
   const inviteLabel = invitation === 'none' ? 'Invite' : 'Re-invite'

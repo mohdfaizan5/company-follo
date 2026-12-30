@@ -27,11 +27,21 @@ export type AccessLimits = {
   sensitive?: boolean
   /** 'own' shows only the activity entries this member wrote. */
   activity?: 'all' | 'own'
+  /** false means company settings (logo, work week) are view-only. */
+  company?: boolean
+  /** false means this member cannot let people go or rehire them. */
+  offboarding?: boolean
 }
 
 export const ACCESS_PRESETS = {
   full: {},
-  limited: { finance: false, sensitive: false, activity: 'own' },
+  limited: {
+    finance: false,
+    sensitive: false,
+    activity: 'own',
+    company: false,
+    offboarding: false,
+  },
 } as const satisfies Record<string, AccessLimits>
 export type AccessPreset = keyof typeof ACCESS_PRESETS
 
@@ -39,13 +49,21 @@ export function parseAccessLimits(
   role: string,
   raw: unknown,
 ): Required<AccessLimits> {
-  const open = { finance: true, sensitive: true, activity: 'all' } as const
+  const open = {
+    finance: true,
+    sensitive: true,
+    activity: 'all',
+    company: true,
+    offboarding: true,
+  } as const
   if (role === 'owner' || !raw || typeof raw !== 'object') return open
   const value = raw as AccessLimits
   return {
     finance: value.finance !== false,
     sensitive: value.sensitive !== false,
     activity: value.activity === 'own' ? 'own' : 'all',
+    company: value.company !== false,
+    offboarding: value.offboarding !== false,
   }
 }
 

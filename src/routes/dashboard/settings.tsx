@@ -1,17 +1,20 @@
 import { createFileRoute } from '@tanstack/react-router'
-import { Building2, CalendarDays, ShieldCheck } from 'lucide-react'
+import { Building2, CalendarDays, ShieldCheck, Users } from 'lucide-react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { DashboardPage } from '#/components/dashboard-page'
 import { TableSkeleton } from '#/components/page-skeletons'
+import { Badge } from '#/components/ui/badge'
 import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from '#/components/ui/card'
+  Frame,
+  FrameDescription,
+  FrameHeader,
+  FramePanel,
+  FrameTitle,
+} from '#/components/ui/frame'
 import { useWorkspace, workspaceQueryOptions } from '#/lib/workspace-client'
+import type { Workspace } from '#/lib/workspace-client'
 import { Checkbox } from '#/components/ui/checkbox'
+import { Switch } from '#/components/ui/switch'
 import { ToggleGroup, ToggleGroupItem } from '#/components/ui/toggle-group'
 import { CompanyLogoUpload } from '#/components/employee-uploads'
 import { appToast } from '#/lib/toast'
@@ -78,20 +81,25 @@ function Settings() {
 function SettingsContent() {
   const { data: workspace } = useWorkspace(true)
   if (!workspace) return null
+  const isOwner = workspace.role === 'owner'
+  const canChangeCompany =
+    workspace.role !== 'employee' && (workspace.limits?.company ?? true)
   return (
-    <>
-      <div className="grid gap-4 md:grid-cols-2">
-        <Card>
-          <CardHeader>
-            <Building2 className="size-5 text-muted-foreground" />
-            <CardTitle className="mt-3">Company</CardTitle>
-            <CardDescription>Your current company details.</CardDescription>
-          </CardHeader>
-          <CardContent className="flex flex-col gap-5">
+    <div className="flex flex-col gap-6">
+      <div className="grid gap-6 lg:grid-cols-2 lg:items-start">
+        <Frame>
+          <FrameHeader>
+            <FrameTitle className="flex items-center gap-2">
+              <Building2 className="size-4 text-muted-foreground" />
+              Company
+            </FrameTitle>
+            <FrameDescription>Your current company details.</FrameDescription>
+          </FrameHeader>
+          <FramePanel className="flex flex-col gap-5">
             <CompanyLogoUpload
               logoUrl={workspace.logo_url}
               companyName={workspace.company_name}
-              canEdit={workspace.role !== 'employee'}
+              canEdit={canChangeCompany}
             />
             <dl className="grid gap-3 text-sm">
               <Setting
@@ -104,33 +112,104 @@ function SettingsContent() {
                 value={workspace.default_currency}
               />
             </dl>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader>
-            <ShieldCheck className="size-5 text-muted-foreground" />
-            <CardTitle className="mt-3">Your access</CardTitle>
-            <CardDescription>Permissions for this workspace.</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <Setting
-              label="Role"
-              value={
-                workspace.role === 'hr_admin'
-                  ? 'HR admin'
-                  : workspace.role === 'owner'
-                    ? 'Owner'
-                    : 'Employee'
-              }
-            />
-          </CardContent>
-        </Card>
+            {workspace.role !== 'employee' && !canChangeCompany && (
+              <p className="text-xs text-muted-foreground">
+                Only the owner can change the logo and company settings.
+              </p>
+            )}
+          </FramePanel>
+        </Frame>
+        <YourAccess workspace={workspace} />
       </div>
       {workspace.role !== 'employee' && (
-        <WorkWeek workingDays={workspace.working_days} />
+        <WorkWeek
+          workingDays={workspace.working_days}
+          canEdit={canChangeCompany}
+        />
       )}
-      {workspace.role === 'owner' && <PermissionMatrix />}
-    </>
+      {isOwner && <PermissionMatrix />}
+      {isOwner && <MemberLimits />}
+    </div>
+  )
+}
+
+const roleLabel = {
+  owner: 'Owner',
+  hr_admin: 'HR admin',
+  employee: 'Employee',
+} as const
+
+/** What this person can do here, in plain words, so nobody has to guess why a button is missing. */
+function YourAccess({ workspace }: { workspace: Workspace }) {
+  const limits = workspace.limits
+  const area = (key: keyof Workspace['permissions']) => {
+    const rule = workspace.permissions[key]
+    return rule.write ? 'edit' : rule.read ? 'view' : 'none'
+  }
+  const rows: { label: string; state: 'edit' | 'view' | 'none' }[] =
+    workspace.role === 'employee'
+      ? []
+      : [
+          { label: 'People', state: area('people') },
+          { label: 'Calendar and leave', state: area('calendar') },
+          { label: 'Company docs', state: area('docs') },
+          { label: 'Finance and payroll', state: area('payroll') },
+          { label: 'Expenses', state: area('expenses') },
+          {
+            label: 'Private details',
+            state: limits?.sensitive === false ? 'none' : 'edit',
+          },
+          {
+            label: 'Company settings',
+            state: limits?.company === false ? 'view' : 'edit',
+          },
+          {
+            label: 'Letting people go',
+            state: limits?.offboarding === false ? 'none' : 'edit',
+          },
+        ]
+  const badge = {
+    edit: { variant: 'success', text: 'Full access' },
+    view: { variant: 'info', text: 'View only' },
+    none: { variant: 'secondary', text: 'No access' },
+  } as const
+  return (
+    <Frame>
+      <FrameHeader>
+        <FrameTitle className="flex items-center gap-2">
+          <ShieldCheck className="size-4 text-muted-foreground" />
+          Your access
+        </FrameTitle>
+        <FrameDescription>
+          What you can see and change in this workspace.
+        </FrameDescription>
+      </FrameHeader>
+      <FramePanel className="flex flex-col gap-3">
+        <dl>
+          <Setting label="Role" value={roleLabel[workspace.role]} />
+        </dl>
+        {rows.length > 0 && (
+          <ul className="flex flex-col gap-2 border-t pt-3 text-sm">
+            {rows.map((row) => (
+              <li
+                key={row.label}
+                className="flex items-center justify-between gap-3"
+              >
+                <span className="text-muted-foreground">{row.label}</span>
+                <Badge variant={badge[row.state].variant}>
+                  {badge[row.state].text}
+                </Badge>
+              </li>
+            ))}
+          </ul>
+        )}
+        {workspace.role === 'hr_admin' && (
+          <p className="text-xs text-muted-foreground">
+            The owner decides these. Ask them if you need something changed.
+          </p>
+        )}
+      </FramePanel>
+    </Frame>
   )
 }
 
@@ -144,7 +223,13 @@ const weekdays = [
   { value: '0', label: 'Sun' },
 ]
 
-function WorkWeek({ workingDays }: { workingDays: number[] }) {
+function WorkWeek({
+  workingDays,
+  canEdit,
+}: {
+  workingDays: number[]
+  canEdit: boolean
+}) {
   const queryClient = useQueryClient()
   const save = useMutation({
     mutationFn: async (days: number[]) => {
@@ -173,23 +258,25 @@ function WorkWeek({ workingDays }: { workingDays: number[] }) {
     .filter((day) => !workingDays.includes(Number(day.value)))
     .map((day) => day.label)
   return (
-    <Card className="mt-5">
-      <CardHeader>
-        <CalendarDays className="size-5 text-muted-foreground" />
-        <CardTitle className="mt-3">Work week</CardTitle>
-        <CardDescription>
+    <Frame>
+      <FrameHeader>
+        <FrameTitle className="flex items-center gap-2">
+          <CalendarDays className="size-4 text-muted-foreground" />
+          Work week
+        </FrameTitle>
+        <FrameDescription>
           Leave is only counted on working days. Days off are greyed out in the
           calendar.
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="flex flex-col gap-3">
+        </FrameDescription>
+      </FrameHeader>
+      <FramePanel className="flex flex-col gap-3">
         <ToggleGroup
           multiple
           variant="outline"
           value={workingDays.map(String)}
-          disabled={save.isPending}
+          disabled={!canEdit || save.isPending}
           onValueChange={(value) => {
-            if (value.length) save.mutate(value.map(Number))
+            if (canEdit && value.length) save.mutate(value.map(Number))
           }}
           aria-label="Working days"
         >
@@ -203,14 +290,15 @@ function WorkWeek({ workingDays }: { workingDays: number[] }) {
           {offDays.length
             ? `${offDays.join(', ')} ${offDays.length === 1 ? 'is a' : 'are'} weekly day${offDays.length === 1 ? '' : 's'} off.`
             : 'Every day is a working day.'}
+          {!canEdit && ' Only the owner can change the work week.'}
         </p>
         {save.isError && (
           <p role="alert" className="text-sm text-destructive">
             {save.error.message}
           </p>
         )}
-      </CardContent>
-    </Card>
+      </FramePanel>
+    </Frame>
   )
 }
 
@@ -274,15 +362,18 @@ function PermissionMatrix() {
     })
   }
   return (
-    <Card className="mt-5">
-      <CardHeader>
-        <CardTitle>Permissions</CardTitle>
-        <CardDescription>
-          Choose what HR admins and employees can read or change. Owner access
-          is always full. Changes are checked by the server.
-        </CardDescription>
-      </CardHeader>
-      <CardContent>
+    <Frame>
+      <FrameHeader>
+        <FrameTitle className="flex items-center gap-2">
+          <ShieldCheck className="size-4 text-muted-foreground" />
+          Role permissions
+        </FrameTitle>
+        <FrameDescription>
+          What every HR admin and employee can read or change. Owner access is
+          always full. Limit a single HR admin further below.
+        </FrameDescription>
+      </FrameHeader>
+      <FramePanel>
         {rules.isPending && <TableSkeleton rows={6} />}
         {rules.isError && (
           <p className="text-sm text-destructive">{rules.error.message}</p>
@@ -354,8 +445,174 @@ function PermissionMatrix() {
           To create payments, a role also needs People read access to choose an
           employee. Employee access starts restricted until you grant it.
         </p>
-      </CardContent>
-    </Card>
+      </FramePanel>
+    </Frame>
+  )
+}
+
+type MemberLimitsValue = {
+  finance: boolean
+  sensitive: boolean
+  activity: 'all' | 'own'
+  company: boolean
+  offboarding: boolean
+}
+type HrMember = {
+  id: string
+  name: string
+  email: string
+  limits: MemberLimitsValue
+}
+
+const limitSwitches: {
+  key: string
+  label: string
+  detail: string
+  value: (limits: MemberLimitsValue) => boolean
+  next: (limits: MemberLimitsValue, on: boolean) => MemberLimitsValue
+}[] = [
+  {
+    key: 'finance',
+    label: 'Finance',
+    detail: 'Payroll, salary history and expenses',
+    value: (limits) => limits.finance,
+    next: (limits, on) => ({ ...limits, finance: on }),
+  },
+  {
+    key: 'sensitive',
+    label: 'Private details',
+    detail: 'Address, notes and uploaded documents',
+    value: (limits) => limits.sensitive,
+    next: (limits, on) => ({ ...limits, sensitive: on }),
+  },
+  {
+    key: 'activity',
+    label: 'Everyone’s activity',
+    detail: 'Off shows only the entries they wrote themselves',
+    value: (limits) => limits.activity === 'all',
+    next: (limits, on) => ({ ...limits, activity: on ? 'all' : 'own' }),
+  },
+  {
+    key: 'company',
+    label: 'Company settings',
+    detail: 'Change the logo and the work week. Off means view only',
+    value: (limits) => limits.company,
+    next: (limits, on) => ({ ...limits, company: on }),
+  },
+  {
+    key: 'offboarding',
+    label: 'Letting people go',
+    detail: 'End or restore someone’s employment',
+    value: (limits) => limits.offboarding,
+    next: (limits, on) => ({ ...limits, offboarding: on }),
+  },
+]
+
+/** Per-person limits for HR admins, on top of the role rules above. Each switch saves on change. */
+function MemberLimits() {
+  const queryClient = useQueryClient()
+  const members = useQuery({
+    queryKey: ['members'],
+    queryFn: async () => {
+      const response = await fetch('/api/members')
+      const payload = (await response.json()) as {
+        members?: HrMember[]
+        error?: string
+      }
+      if (!response.ok)
+        throw new Error(payload.error ?? 'Could not load HR admins.')
+      return payload.members ?? []
+    },
+  })
+  const save = useMutation({
+    mutationFn: async (input: {
+      membershipId: string
+      limits: MemberLimitsValue
+    }) => {
+      const response = await fetch('/api/members', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(input),
+      })
+      const payload = (await response.json()) as { error?: string }
+      if (!response.ok)
+        throw new Error(payload.error ?? 'Could not save access limits.')
+    },
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['members'] })
+      appToast.success('Access updated')
+    },
+    onError: (error) =>
+      appToast.error(
+        'Access not saved',
+        error,
+        'Could not save access limits.',
+      ),
+  })
+  return (
+    <Frame>
+      <FrameHeader>
+        <FrameTitle className="flex items-center gap-2">
+          <Users className="size-4 text-muted-foreground" />
+          HR admin access
+        </FrameTitle>
+        <FrameDescription>
+          Limit what each HR admin can see or do, on top of the role
+          permissions. They always see role, level, department, manager, emails
+          and phone. Changes apply on their next page load.
+        </FrameDescription>
+      </FrameHeader>
+      {members.isPending && (
+        <FramePanel>
+          <TableSkeleton rows={2} />
+        </FramePanel>
+      )}
+      {members.isError && (
+        <FramePanel>
+          <p className="text-sm text-destructive">{members.error.message}</p>
+        </FramePanel>
+      )}
+      {members.data?.length === 0 && (
+        <FramePanel>
+          <p className="text-sm text-muted-foreground">
+            No HR admins yet. Invite one from a person’s profile and choose what
+            they can see.
+          </p>
+        </FramePanel>
+      )}
+      {members.data?.map((member) => (
+        <FramePanel key={member.id} className="flex flex-col gap-4">
+          <div>
+            <p className="font-medium">{member.name}</p>
+            <p className="text-xs text-muted-foreground">{member.email}</p>
+          </div>
+          <ul className="flex flex-col gap-3">
+            {limitSwitches.map((item) => (
+              <li
+                key={item.key}
+                className="flex items-start justify-between gap-4"
+              >
+                <div className="text-sm">
+                  <p>{item.label}</p>
+                  <p className="text-xs text-muted-foreground">{item.detail}</p>
+                </div>
+                <Switch
+                  aria-label={`${member.name}: ${item.label}`}
+                  checked={item.value(member.limits)}
+                  disabled={save.isPending}
+                  onCheckedChange={(value) =>
+                    save.mutate({
+                      membershipId: member.id,
+                      limits: item.next(member.limits, value === true),
+                    })
+                  }
+                />
+              </li>
+            ))}
+          </ul>
+        </FramePanel>
+      ))}
+    </Frame>
   )
 }
 
