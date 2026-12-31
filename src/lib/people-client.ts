@@ -127,6 +127,8 @@ export type PersonProfile = {
   }[]
   uploadsEnabled: boolean
   canWritePeople: boolean
+  /** false for limited HR: no address, notes, documents or pay history. */
+  sensitiveAllowed: boolean
   payrollAllowed: boolean
   expensesAllowed: boolean
 }

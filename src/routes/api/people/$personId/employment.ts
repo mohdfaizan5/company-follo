@@ -1,6 +1,6 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { UTApi } from 'uploadthing/server'
-import { apiJson, requireCompanyAccess, validDate, validUuid } from '#/lib/server-workspace'
+import { accessLimits, apiJson, requireCompanyAccess, validDate, validUuid } from '#/lib/server-workspace'
 
 const REASONS = ['resigned', 'let_go', 'contract_ended', 'internship_ended', 'other']
 
@@ -15,6 +15,7 @@ export const Route = createFileRoute('/api/people/$personId/employment')({
       const scope = await requireCompanyAccess(request, 'people', 'write')
       if ('error' in scope) return scope.error
       if (!validUuid(params.personId)) return apiJson({ error: 'Person not found.' }, 404)
+      if (!accessLimits(scope).offboarding) return apiJson({ error: 'Only the owner can let people go or rehire them.' }, 403)
       const { sql } = scope
       const companyId = scope.company.company_id
       const body = await request.json().catch(() => null) as { action?: string; endDate?: string; reason?: string; note?: string; reassignTo?: string | null } | null

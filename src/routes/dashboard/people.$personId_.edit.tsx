@@ -331,32 +331,38 @@ function EditForm({ data, people }: { data: PersonProfile; people: Person[] }) {
               placeholder="+91 00000 00000"
             />
           </SettingsRow>
-          <SettingsRow label="Address" edited={edited('address')}>
-            <Textarea
-              rows={3}
-              value={values.address}
-              onChange={(event) => set('address')(event.target.value)}
-              placeholder="Street, city, postcode"
-            />
-          </SettingsRow>
+          {data.sensitiveAllowed && (
+            <SettingsRow label="Address" edited={edited('address')}>
+              <Textarea
+                rows={3}
+                value={values.address}
+                onChange={(event) => set('address')(event.target.value)}
+                placeholder="Street, city, postcode"
+              />
+            </SettingsRow>
+          )}
         </SettingsSection>
 
-        {/* Notes: coss Textarea with the p-textarea-9 look (muted fill, no border or shadow) */}
-        <SettingsSection
-          title="Notes"
-          description="Anything worth remembering about this person."
-        >
-          <Field className="p-3">
-            <Textarea
-              aria-label={`Notes about ${name}`}
-              className="border-transparent bg-muted shadow-none before:hidden [&_textarea]:min-h-32"
-              rows={5}
-              value={values.notes}
-              onChange={(event) => set('notes')(event.target.value)}
-              placeholder="Add a note…"
-            />
-          </Field>
-        </SettingsSection>
+        {data.sensitiveAllowed && (
+          <>
+            {/* Notes: coss Textarea with the p-textarea-9 look (muted fill, no border or shadow) */}
+            <SettingsSection
+              title="Notes"
+              description="Anything worth remembering about this person."
+            >
+              <Field className="p-3">
+                <Textarea
+                  aria-label={`Notes about ${name}`}
+                  className="border-transparent bg-muted shadow-none before:hidden [&_textarea]:min-h-32"
+                  rows={5}
+                  value={values.notes}
+                  onChange={(event) => set('notes')(event.target.value)}
+                  placeholder="Add a note…"
+                />
+              </Field>
+            </SettingsSection>
+          </>
+        )}
 
         {save.isError ? (
           <p

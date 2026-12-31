@@ -27,6 +27,8 @@ type GrantedWorkspace = {
   membershipId: string
   role: string
   rules: PermissionRule[]
+  /** Per-member limit: false means no payroll or expenses through Agent either. */
+  financeAllowed: boolean
 }
 
 type UnavailableWorkspace = {
@@ -48,6 +50,8 @@ function hasPermission(
   action: AgentAction,
 ) {
   if (workspace.role === 'owner') return true
+  if (!workspace.financeAllowed && (resource === 'payroll' || resource === 'expenses'))
+    return false
   const rule = workspace.rules.find((item) => item.resource === resource)
   const fallback = defaultPermission(workspace.role, resource)
   return rule
@@ -68,7 +72,7 @@ export async function getAgentWorkspace(
   const company = (
     await sql`
       SELECT c.id AS company_id, c.name AS company_name, c.organization_id,
-             m.id AS membership_id, m.role,
+             m.id AS membership_id, m.role, m.access_limits,
              (SELECT COALESCE(json_agg(json_build_object(
                'resource', p.resource,
                'can_read', p.can_read,
@@ -99,6 +103,9 @@ export async function getAgentWorkspace(
     organizationId: String(company.organization_id),
     membershipId: String(company.membership_id),
     role: String(company.role),
+    financeAllowed:
+      String(company.role) === 'owner' ||
+      (company.access_limits as { finance?: boolean } | null)?.finance !== false,
     rules: Array.isArray(company.rules)
       ? (company.rules as PermissionRule[])
       : [],
